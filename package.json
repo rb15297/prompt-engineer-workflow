@@ -1,0 +1,29 @@
+{
+  "name": "cursor-prompt-engineer-local",
+  "version": "1.0.0",
+  "description": "Local MCP server that returns Cursor prompt-engineering delegation packs (no external LLM APIs).",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "cursor-prompt-engineer-local": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx index.ts",
+    "test": "tsx --test tests/**/*.test.ts"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.7.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.7.0"
+  }
+}
