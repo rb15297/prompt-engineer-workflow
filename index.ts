@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,19 @@ export function getRepoRoot(currentFileDir: string = __dirname): string {
   return path.basename(currentFileDir) === "dist"
     ? path.dirname(currentFileDir)
     : currentFileDir;
+}
+
+export function loadBundledSkill(
+  skillName: string,
+  repoRoot: string = getRepoRoot(),
+): string {
+  const skillPath = path.join(repoRoot, "skills", skillName, "SKILL.md");
+  if (!fs.existsSync(skillPath)) {
+    throw new Error(
+      `Bundled skill not found at ${skillPath}. Reinstall or rebuild this MCP server package so skills/ is present.`,
+    );
+  }
+  return fs.readFileSync(skillPath, "utf8");
 }
 
 async function main(): Promise<void> {
