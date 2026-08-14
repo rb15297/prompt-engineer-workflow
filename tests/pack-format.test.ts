@@ -6,6 +6,7 @@ import {
   buildDelegationPack,
   buildPlanBuildPack,
   buildRewriteCodingPromptPack,
+  buildStoryScopeReviewPack,
 } from "../index.ts";
 
 const fixture = path.resolve(
@@ -74,4 +75,16 @@ test("plan build pack embeds three-phase workflow and gate 0", () => {
   assert.match(text, /docs\/pr\//);
   assert.match(text, /Add dark mode toggle/);
   assert.match(text, /\.cursorrules|Project Cursor rules/i);
+});
+
+test("story scope pack uses version 1 workflow and skill name", () => {
+  const text = buildStoryScopeReviewPack({
+    story: "As a user I want billing export and SSO",
+    language: "TypeScript",
+    projectRoot: fixture,
+  });
+  assert.match(text, /story_scope_review/);
+  assert.match(text, /story-scope-review/);
+  assert.match(text, /docs\/stories\//);
+  assert.match(text, /read-only|read only/i);
 });

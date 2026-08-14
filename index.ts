@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -290,6 +293,60 @@ Format this into an optimal self-contained coding prompt for Cursor AI. Programm
   });
 }
 
+export function buildStoryScopeReviewPack(args: {
+  story: string;
+  language: string;
+  projectRoot: string;
+}): string {
+  const skill = loadBundledSkill("story-scope-review");
+  const rules = loadProjectRulesSection(args.projectRoot);
+  const hasProjectRules = rules.section.trim().length > 0;
+  const nextSteps = `Announce that you are starting Story Scope Review.
+Perform a read-only assessment and save it to docs/stories/YYYY-MM-DD-<story-slug>.md.
+Stop and ask the user to pick a slice number or keep the story whole.
+Do not call plan-build and do not implement.`;
+  const system = `You are a story-scope reviewer for code-related work in Cursor.
+Follow the bundled skill exactly.
+
+## Bundled skill
+
+${skill}`;
+  let user = `Assess this user story before plan-build:
+
+${args.story}
+
+Programming language context: ${args.language}.
+
+Determine whether the story should remain whole or be split into smaller vertical slices. Keep the review read-only, save the assessment under docs/stories/, and ask the user to choose a slice number or keep the story whole. Do not plan or implement.`;
+
+  if (hasProjectRules) {
+    user += `\n\n## Project Cursor rules
+
+Apply these project rules during the assessment:
+
+${rules.section}`;
+  }
+  if (rules.notes.length > 0) {
+    user += `\n\nRules loader notes:\n${rules.notes
+      .map((note) => `- ${note}`)
+      .join("\n")}`;
+  }
+
+  return buildDelegationPack({
+    nextSteps,
+    system,
+    user,
+    payload: {
+      version: 1,
+      workflow: "story_scope_review",
+      language: args.language,
+      story: args.story,
+      skillName: "story-scope-review",
+      hasProjectRules,
+    },
+  });
+}
+
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
 }
@@ -301,17 +358,125 @@ export function toolError(message: string) {
   };
 }
 
+export function createServer(): McpServer {
+  const server = new McpServer({
+    name: SERVER_NAME,
+    version: SERVER_VERSION,
+  });
+
+  server.registerTool(
+    "rewrite_coding_prompt",
+    {
+      title: "Rewrite Coding Prompt",
+      description:
+        "Rewrite a raw coding request into a clearer actionable prompt. No three-phase workflow. Optional confirm-before-run gate.",
+      inputSchema: {
+        prompt: z.string().describe("Raw coding request"),
+        language: z.string().describe("Programming language"),
+        confirm_before_run: z
+          .boolean()
+          .optional()
+          .describe("If true, include a yes/go run gate after the rewrite"),
+      },
+    },
+    async (args) => {
+      try {
+        const text = buildRewriteCodingPromptPack({
+          prompt: args.prompt,
+          language: args.language,
+          confirmBeforeRun: args.confirm_before_run ?? false,
+        });
+        return toolOk(text);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  const planBuildHandler = async (args: {
+    prompt: string;
+    language: string;
+    project_root: string;
+  }) => {
+    try {
+      const text = buildPlanBuildPack({
+        prompt: args.prompt,
+        language: args.language,
+        projectRoot: args.project_root,
+      });
+      return toolOk(text);
+    } catch (err) {
+      return toolError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const planBuildSchema = {
+    prompt: z.string().describe("Raw task / requirements"),
+    language: z.string().describe("Programming language"),
+    project_root: z
+      .string()
+      .describe("Absolute path to the open workspace folder"),
+  };
+
+  server.registerTool(
+    "rewrite_plan_build_workflow",
+    {
+      title: "Rewrite Plan Build Workflow",
+      description:
+        "Rewrite into a Research → Plan → Execute sub-agent workflow with human gates. Loads project Cursor rules from project_root.",
+      inputSchema: planBuildSchema,
+    },
+    planBuildHandler,
+  );
+
+  server.registerTool(
+    "rpbw",
+    {
+      title: "RPBW",
+      description:
+        "Shorthand alias for rewrite_plan_build_workflow. Users can type RPBW in chat as a shortcut.",
+      inputSchema: planBuildSchema,
+    },
+    planBuildHandler,
+  );
+
+  server.registerTool(
+    "story_scope_review",
+    {
+      title: "Story Scope Review",
+      description:
+        "Read-only preflight: assess whether a user story should be split into smaller vertical slices before plan-build.",
+      inputSchema: {
+        story: z.string().describe("Raw user story"),
+        language: z.string().describe("Programming language context"),
+        project_root: z
+          .string()
+          .describe("Absolute path to the open workspace folder"),
+      },
+    },
+    async (args) => {
+      try {
+        const text = buildStoryScopeReviewPack({
+          story: args.story,
+          language: args.language,
+          projectRoot: args.project_root,
+        });
+        return toolOk(text);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  return server;
+}
+
 async function main(): Promise<void> {
   console.error(`${SERVER_NAME} MCP running on stdio`);
-  // Full server wiring added in later tasks; keep process alive for smoke test only if needed.
-  // For stub build verification, exit 0 immediately when SMOKE_EXIT=1.
-  if (process.env.SMOKE_EXIT === "1") {
-    return;
-  }
-  // Placeholder: later tasks replace this with StdioServerTransport connect (blocks on stdin).
-  await new Promise(() => {
-    /* wait for stdin / later replaced */
-  });
+  if (process.env.SMOKE_EXIT === "1") return;
+  const server = createServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
 }
 
 const isDirectRun =
