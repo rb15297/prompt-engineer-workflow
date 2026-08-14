@@ -35,7 +35,7 @@ test("notes when no rules found", () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-rules-"));
   const { section, notes } = loadProjectRulesSection(empty);
   assert.equal(section.trim(), "");
-  assert.ok(notes.some((n) => /no rules/i.test(n)));
+  assert.deepEqual(notes, [`No project rules found under ${path.resolve(empty)}`]);
 });
 
 test("truncates oversized file with notice", () => {
@@ -44,4 +44,40 @@ test("truncates oversized file with notice", () => {
   const { section, notes } = loadProjectRulesSection(dir);
   assert.ok(section.length <= 50_000 + 200); // header + truncate notice overhead small
   assert.ok(notes.some((n) => /truncat/i.test(n)));
+});
+
+test("stops before exceeding the aggregate rules limit", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aggregate-rules-"));
+  const rulesDir = path.join(dir, ".cursor", "rules");
+  fs.mkdirSync(rulesDir, { recursive: true });
+  fs.writeFileSync(path.join(dir, ".cursorrules"), "a".repeat(40_000));
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "b".repeat(40_000));
+  fs.writeFileSync(path.join(rulesDir, "final.md"), "c".repeat(40_001));
+
+  const { section, notes } = loadProjectRulesSection(dir);
+
+  assert.match(section, /### \.cursorrules/);
+  assert.match(section, /### AGENTS\.md/);
+  assert.doesNotMatch(section, /### \.cursor\/rules\/final\.md/);
+  assert.ok(
+    notes.includes(
+      "Stopped loading project rules at 120,000 characters before .cursor\\rules\\final.md",
+    ) ||
+      notes.includes(
+        "Stopped loading project rules at 120,000 characters before .cursor/rules/final.md",
+      ),
+  );
+});
+
+test("does not follow a symlinked rules directory outside the project", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "linked-rules-project-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "linked-rules-outside-"));
+  const cursorDir = path.join(dir, ".cursor");
+  fs.mkdirSync(cursorDir);
+  fs.writeFileSync(path.join(outside, "escaped.md"), "outside-project-rule");
+  fs.symlinkSync(outside, path.join(cursorDir, "rules"), "junction");
+
+  const { section } = loadProjectRulesSection(dir);
+
+  assert.doesNotMatch(section, /outside-project-rule/);
 });

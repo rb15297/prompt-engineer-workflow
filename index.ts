@@ -50,7 +50,11 @@ export function loadProjectRulesSection(
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
     const absolutePath = path.resolve(root, relativePath);
-    if (fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile()) {
+    if (
+      fs.existsSync(absolutePath) &&
+      !fs.lstatSync(absolutePath).isSymbolicLink() &&
+      fs.statSync(absolutePath).isFile()
+    ) {
       candidates.push(relativePath);
     }
   }
@@ -60,7 +64,9 @@ export function loadProjectRulesSection(
   function walkRules(directory: string): void {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const absolutePath = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      } else if (entry.isDirectory()) {
         walkRules(absolutePath);
       } else if (
         entry.isFile() &&
@@ -70,7 +76,11 @@ export function loadProjectRulesSection(
       }
     }
   }
-  if (fs.existsSync(rulesRoot) && fs.statSync(rulesRoot).isDirectory()) {
+  if (
+    fs.existsSync(rulesRoot) &&
+    !fs.lstatSync(rulesRoot).isSymbolicLink() &&
+    fs.statSync(rulesRoot).isDirectory()
+  ) {
     walkRules(rulesRoot);
   }
   candidates.push(...nestedRules.sort((a, b) => a.localeCompare(b)));
@@ -108,7 +118,6 @@ export function loadProjectRulesSection(
 
   if (sections.length === 0) {
     notes.push(`No project rules found under ${root}`);
-    notes.push("No rules were loaded.");
   }
 
   return { section: sections.join("\n"), notes };
