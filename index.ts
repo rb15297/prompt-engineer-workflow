@@ -138,6 +138,121 @@ ${JSON.stringify(parts.payload)}
 END_PAYLOAD_JSON`;
 }
 
+export const THREE_PHASE_WORKFLOW_TEMPLATE = `## Phase 1 — Research
+
+- The parent dispatches explore sub-agents for independent areas, in parallel when domains do not share state.
+- Sub-agents are read-only and return summaries of key files, patterns, constraints, and risks. They make no edits.
+- Each sub-agent identifies the best existing reference file for every layer touched, including its path and a 1–3 sentence description of the pattern to mirror.
+- The parent synthesizes the research summary in chat and copies it into the Phase 2 plan under Research Context, including reference implementations per layer, conventions, constraints and risks, and files that must not change.
+- Gate 1: Stop and wait for the user to reply yes or go before Phase 2.
+
+## Phase 2 — Plan
+
+The parent performs this phase without sub-agents. Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md, creating directories as needed and using today's date and a kebab-case feature slug.
+
+The plan must contain these sections in this order:
+
+1. Goal
+2. Acceptance criteria — exact build and test commands, non-regressions, and user-visible outcomes
+3. Research context — a durable copy of Phase 1, including a reference implementations table
+4. Architecture — include a Mermaid diagram
+5. Decisions table
+6. Open decisions table — Gate 2 remains blocked until this table is empty or every item is resolved
+7. Scope boundary
+8. Out of scope
+9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries
+10. Agent handoff — include sizing guidance and create a handoff only when the user requests one
+
+- Gate 2: After saving the plan, resolve all Open Decisions. The user reviews the plan file and replies yes or go before Phase 3. Gate 2 remains blocked until the Open Decisions table is empty or every item is marked resolved.
+
+## Phase 3 — Execute
+
+- Dispatch a fresh sub-agent for each plan task. Pass the full task text and reference implementations inline; implementers must not read the plan file themselves.
+- Mirror the research references. Do not introduce new abstractions unless the Decisions section authorizes them; escalate unplanned tradeoffs.
+- Follow Context7-verified snippets embedded in the plan for third-party libraries.
+- Run the relevant build and tests after each task and report failures immediately.
+- After each task, dispatch a spec-compliance review sub-agent and then a code-quality review sub-agent; update the plan checkboxes.
+- Before drafting the PR summary, re-run every acceptance-criteria command. All commands must pass.
+- Draft the PR summary at docs/pr/YYYY-MM-DD-<feature-slug>.md using why-focused capability bullets rather than a file enumeration.
+- Phase 3 completion gate: Do not declare the work complete until all acceptance-criteria commands pass and the PR summary is saved.
+
+## Context7
+
+When Context7 is available, call resolve-library-id and then query-docs. Batch by library and use no more than 3 Context7 calls per batch. Phase 2 verifies library guidance before embedding snippets; Phase 3 follows those verified snippets. If Context7 is unavailable, document the gap in Open Decisions before Gate 2.
+
+## Memory rules
+
+Durable memory belongs in docs/plans, docs/pr, and docs/handoffs (resume only). Keep the parent context lean. Make no edits in Phase 1. Do not skip Phase 2 or the Phase 3 reviews.`;
+
+export function buildPlanBuildPack(args: {
+  prompt: string;
+  language: string;
+  projectRoot: string;
+}): string {
+  const rules = loadProjectRulesSection(args.projectRoot);
+  const hasProjectRules = rules.section.trim().length > 0;
+  const nextSteps = `Part A: Output the rewritten three-phase prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
+Part B: Gate 0 — ask the user to reply yes or go before starting Phase 1 research only.
+Do not start any phase until Gate 0 is cleared.
+Gate 2 remains blocked until all Open Decisions are resolved.
+Follow prompt-rewrite-run-confirm for gate handling.`;
+  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
+
+Rewrite the user's requirements into a single self-contained prompt that mandates the following workflow template exactly (adapt details to the task; keep all phases, gates, and section requirements):
+
+${THREE_PHASE_WORKFLOW_TEMPLATE}
+
+Also:
+- Derive a short kebab-case feature slug from the task.
+- Reference artifact paths docs/plans/YYYY-MM-DD-<feature-slug>.md and docs/pr/YYYY-MM-DD-<feature-slug>.md.
+- Include explicit gate language at the end of each phase section.
+- End with a Goal section restating the original requirements.
+
+Output only the edited prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
+No commentary. Do not wrap the entire rewrite in a markdown code fence.`;
+  let user = `Here is my raw prompt:
+
+${args.prompt}
+
+Rewrite it as an optimal self-contained three-phase plan-build prompt for Cursor AI. Programming language: ${args.language}.
+
+The rewritten prompt must:
+- Preserve all original requirements, constraints, and success criteria.
+- Include every required Phase 2 section in order: Goal, Acceptance criteria, Research context, Architecture, Decisions, Open decisions, Scope boundary, Out of scope, Tasks, and Agent handoff.
+- Persist Phase 1 research into the plan, including reference implementations per layer, conventions, constraints, risks, and files that must not change.
+- Size agent handoffs appropriately and create a docs/handoffs/YYYY-MM-DD-<feature-slug>.md resume artifact only when the user requests a handoff.
+- Require Phase 3 implementers to mirror researched patterns and receive full task text plus reference implementations inline.
+- Verify every acceptance-criteria command before the PR summary.
+- Write the PR summary to docs/pr/YYYY-MM-DD-<feature-slug>.md with why-focused capability bullets, not a file enumeration.
+- Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
+- Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
+
+  if (hasProjectRules) {
+    user += `\n\n## Project Cursor rules
+
+Align the rewritten workflow with these project rules:
+
+${rules.section}`;
+  }
+  if (rules.notes.length > 0) {
+    user += `\n\nRules loader notes:\n${rules.notes
+      .map((note) => `- ${note}`)
+      .join("\n")}`;
+  }
+
+  return buildDelegationPack({
+    nextSteps,
+    system,
+    user,
+    payload: {
+      version: 3,
+      workflow: "sub_agent_three_phase",
+      language: args.language,
+      hasProjectRules,
+    },
+  });
+}
+
 export function buildRewriteCodingPromptPack(args: {
   prompt: string;
   language: string;
