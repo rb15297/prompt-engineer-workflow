@@ -111,6 +111,81 @@ export function loadProjectRulesSection(
   return { section: sections.join("\n"), notes };
 }
 
+export function buildDelegationPack(parts: {
+  nextSteps: string;
+  system: string;
+  user: string;
+  payload: Record<string, unknown>;
+}): string {
+  return `# Local Prompt Engineer — Cursor completes this
+
+> No external API is called. Cursor's chat model executes this pack in-thread.
+
+## Required next steps
+
+${parts.nextSteps}
+
+## System
+
+${parts.system}
+
+## User
+
+${parts.user}
+
+BEGIN_PAYLOAD_JSON
+${JSON.stringify(parts.payload)}
+END_PAYLOAD_JSON`;
+}
+
+export function buildRewriteCodingPromptPack(args: {
+  prompt: string;
+  language: string;
+  confirmBeforeRun: boolean;
+}): string {
+  const workflow = args.confirmBeforeRun
+    ? "prompt_rewrite_run_gate"
+    : "prompt_rewrite_only";
+  const nextSteps = args.confirmBeforeRun
+    ? `Part A: Output the rewritten prompt.
+Part B: Ask the user to reply yes or go before implementing (single run gate).
+Do not implement until confirmed. Follow the personal skill prompt-rewrite-run-confirm.`
+    : `Output the improved prompt only. No preamble. Do not wrap the entire rewrite in a markdown code fence.
+Do not implement. Do not run plan-build. Do not search the codebase unless the raw prompt explicitly asks for it.`;
+  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
+
+Every rewritten prompt must:
+1. Preserve the user's goal, constraints, and success criteria.
+2. Add helpful structure: Objective, Context, Constraints, Affected areas, Acceptance criteria, and Language-specific notes for ${args.language}.
+3. Be specific enough to implement. Do not invent vague TBD placeholders unless the raw prompt left items unresolved.
+4. Do not include multi-phase workflows, approval gates, sub-agent orchestration, plan/PR artifact paths, or instructions to wait for confirmation between phases.
+
+Output only the edited prompt. No commentary. Do not wrap the entire rewrite in a markdown code fence.`;
+  const user = `Here is my raw prompt:
+
+${args.prompt}
+
+Format this into an optimal self-contained coding prompt for Cursor AI. Programming language: ${args.language}.`;
+
+  return buildDelegationPack({
+    nextSteps,
+    system,
+    user,
+    payload: { version: 3, workflow, language: args.language },
+  });
+}
+
+export function toolOk(text: string) {
+  return { content: [{ type: "text" as const, text }], isError: false as const };
+}
+
+export function toolError(message: string) {
+  return {
+    content: [{ type: "text" as const, text: `Error: ${message}` }],
+    isError: true as const,
+  };
+}
+
 async function main(): Promise<void> {
   console.error(`${SERVER_NAME} MCP running on stdio`);
   // Full server wiring added in later tasks; keep process alive for smoke test only if needed.
