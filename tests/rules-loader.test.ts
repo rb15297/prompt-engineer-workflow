@@ -31,6 +31,12 @@ test("rejects missing directory", () => {
   );
 });
 
+test("requires the workspace root instead of falling back to the server directory", () => {
+  for (const root of ["", ".", "relative/path"]) {
+    assert.throws(() => loadProjectRulesSection(root), /absolute path/);
+  }
+});
+
 test("notes when no rules found", () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-rules-"));
   const { section, notes } = loadProjectRulesSection(empty);

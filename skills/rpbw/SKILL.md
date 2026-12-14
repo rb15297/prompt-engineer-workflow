@@ -25,7 +25,7 @@ For a mixed-language repository, infer the language from the affected area; when
 
 ## Continue with gates
 
-After the tool returns, follow the required prompt-rewrite-run-confirm behavior:
+After the tool returns, follow the approval instructions in its response.
 
 1. Present the rewritten prompt exactly as the plan-build delegation pack directs.
 2. Present **Gate 0** and stop. Do not begin Phase 1 until the user replies with an explicit `yes` or `go`.
@@ -33,7 +33,7 @@ After the tool returns, follow the required prompt-rewrite-run-confirm behavior:
 4. After approval, write the Phase 2 plan. Resolve every Open Decision before offering **Gate 2**.
 5. Start Phase 3 only after the user explicitly approves Gate 2.
 
-Approval applies to the current gate only. Do not treat the initial `RPBW` invocation, earlier approval, silence, or a general expression of interest as approval for later gates.
+Approval applies to the current gate only. Wait for a new message containing only `yes` or `go`, ignoring case and surrounding whitespace. The initial `RPBW` invocation, earlier approval, silence, or a general expression of interest cannot approve later gates.
 
 ## Agent handoff
 

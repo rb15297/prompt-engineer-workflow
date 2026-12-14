@@ -60,7 +60,7 @@ After the user chooses:
 
 - **Keep whole:** pass the original story text to `rpbw` or `rewrite_plan_build_workflow`.
 - **Choose a slice:** pass only that slice's complete text—outcome, boundary, constraints, dependencies, and verification—to `rpbw` or `rewrite_plan_build_workflow`. Do not append the other slices as current scope.
-- Follow prompt-rewrite-run-confirm behavior: show the rewritten workflow and Gate 0, then wait for explicit `yes` or `go` at every gate.
+- Choosing a scope does not approve a phase. Show the rewritten workflow and Gate 0, then wait for a fresh `yes` or `go` at each approval gate. Gate 0 approves research only, Gate 1 approves planning only, and Gate 2 approves execution only after all open decisions are resolved.
 
 Examples:
 
