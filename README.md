@@ -80,6 +80,12 @@ RPBW goes straight to the rewrite and Gate 0 when the request is clear. If Curso
 
 Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct Cursor to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
 
+### Reading the plan
+
+**Research context** records the starting revision, baseline commands, outcomes and existing failures. Cursor runs feasible read-only checks during research and marks each unrun check `not run` with a reason. Checks that write files wait until authorized after Gate 2, before implementation edits.
+
+**Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. Cursor updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
+
 ### Generated artifacts
 
 Cursor saves artifacts in the target project.

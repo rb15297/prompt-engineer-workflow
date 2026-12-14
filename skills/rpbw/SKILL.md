@@ -29,11 +29,18 @@ After the tool returns, follow its instructions. If the request leaves a materia
 
 1. As soon as the request is sufficiently specified, present the rewritten prompt with any clarification incorporated.
 2. Present **Gate 0** and stop. Do not begin Phase 1 until the user replies with an explicit `yes` or `go`.
-3. In Phase 1, perform read-only research and stop at **Gate 1**.
+3. In Phase 1, run only feasible read-only baseline checks. Report the baseline in chat. Defer checks that write files and mark every unrun check `not run` with the reason. Stop at **Gate 1**.
 4. After approval, write the Phase 2 plan. Resolve every Open Decision before offering **Gate 2**.
-5. Start Phase 3 only after the user explicitly approves Gate 2.
+5. Start Phase 3 only after the user explicitly approves Gate 2. Run deferred baseline checks as soon as authorized, before implementation edits, and update the baseline.
 
 Approval applies to the current gate only. Wait for a new message containing only `yes` or `go`, ignoring case and surrounding whitespace. The initial `RPBW` invocation, earlier approval, silence, or a general expression of interest cannot approve later gates.
+
+## Evidence in the plan
+
+Keep the ten plan sections in order. Use two existing sections for evidence.
+
+- **Research context** records the baseline as `Revision | Command | Outcome | Existing failure or reason deferred`.
+- **Acceptance criteria** uses `ID | Original requirement | Task | Check | Result | Evidence`. Preserve the original text alongside approved clarifications and split compound requests into one row per independently verifiable obligation. Give each row a stable ID, task and check. Mark pending results `not run` and update results and evidence after each check. Checked tasks alone do not prove completion.
 
 ## Agent handoff
 

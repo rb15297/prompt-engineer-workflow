@@ -140,6 +140,53 @@ test("plan-build gates are explicit, ordered and independent of personal skills"
   assert.doesNotMatch(pack, /Output only the edited prompt|prompt-rewrite-run-confirm/i);
 });
 
+function planBuildPhases() {
+  const pack = buildPlanBuildPack({
+    prompt: "Export CSV, preserve filters and test the row count.",
+    language: "TypeScript",
+    projectRoot: fixture,
+  });
+  const [instructions, user] = pack.split("\n## User\n");
+  const [, research, plan, execute] = instructions.split(/^## Phase [123] — .+$/m);
+  return { research, plan, execute, user };
+}
+
+test("plan-build retains all ten plan sections in order", () => {
+  const { plan } = planBuildPhases();
+  const headings = plan.split("\n").filter(line => /^\d+\. /.test(line));
+  assert.deepEqual(headings.map(line => line.split(" — ")[0]), [
+    "1. Goal",
+    "2. Acceptance criteria",
+    "3. Research context",
+    "4. Architecture",
+    "5. Decisions table",
+    "6. Open decisions table",
+    "7. Scope boundary",
+    "8. Out of scope",
+    "9. Tasks",
+    "10. Agent handoff",
+  ]);
+});
+
+test("plan-build records a read-only baseline and defers checks that write files", () => {
+  const { research, plan, execute, user } = planBuildPhases();
+  assert.match(research, /feasible read-only baseline checks/i);
+  assert.match(research, /defer [^\n]*write[^\n]*"not run"[^\n]*reason/i);
+  assert.match(plan, /^3\. Research context — .*Revision \| Command \| Outcome \| Existing failure or reason deferred/m);
+  assert.match(execute, /first authorized point before implementation edits[^\n]*deferred baseline checks/i);
+  assert.match(user, /Research context[^\n]*baseline[^\n]*existing failures/i);
+});
+
+test("plan-build traces each original obligation to a task, check and evidence", () => {
+  const { plan, execute, user } = planBuildPhases();
+  assert.match(plan, /^2\. Acceptance criteria — .*ID \| Original requirement \| Task \| Check \| Result \| Evidence/m);
+  assert.match(plan, /preserve the original text[^\n]*approved clarifications/i);
+  assert.match(plan, /split compound requests[^\n]*independently verifiable obligation/i);
+  assert.match(execute, /after each check[^\n]*update[^\n]*result and evidence/i);
+  assert.match(execute, /checked tasks alone do not prove completion/i);
+  assert.match(user, /Acceptance criteria[^\n]*each obligation[^\n]*task[^\n]*check[^\n]*result[^\n]*evidence/i);
+});
+
 test("story review permits just the assessment and stops for scope selection", () => {
   const pack = buildStoryScopeReviewPack({ story: "Add alerts", language: "Go", projectRoot: fixture });
   const steps = pack.split("\n## System\n")[0];

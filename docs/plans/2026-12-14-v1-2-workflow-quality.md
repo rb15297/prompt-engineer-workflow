@@ -187,6 +187,7 @@ After each task, obtain an independent specification review followed by a separa
 | --- | --- | --- | --- |
 | T1 | Both baselines passed 22/22 with identical compiled entries and nine-file packages after cache retry. | Passed. Revisions and commands verified. | Passed. Compared package lists and hashes. |
 | T2 | 4 clarification tests failed before edits. Build and 26/26 passed afterward. | Passed. Question, rewrite and gate sequence aligned. | Passed. 12 pack tests and whitespace clean. |
+| T3 | 2 new failures before the change. Build passed, 15 pack and 29 total tests green. | Passed. Ten headings and evidence fields retained. | Passed. README example aligned to the actual request. |
 
 ### T1 · Establish the local baseline
 
@@ -211,7 +212,7 @@ Cover a complete prompt, a material choice, a discoverable fact and a clarificat
 
 ### T3 · Establish the baseline and traceability contract
 
-- [ ] **T3 — R2 and R3.** Extend `tests/pack-format.test.ts`, then update `THREE_PHASE_WORKFLOW_TEMPLATE` and the matching user requirements in `index.ts`. Align `skills/rpbw/SKILL.md` and `README.md` with the emitted text. Require the following records inside existing sections.
+- [x] **T3 — R2 and R3.** Extend `tests/pack-format.test.ts`, then update `THREE_PHASE_WORKFLOW_TEMPLATE` and the matching user requirements in `index.ts`. Align `skills/rpbw/SKILL.md` and `README.md` with the emitted text. Require the following records inside existing sections.
 
 ```text
 Research context     Revision | Command | Outcome | Existing failure or reason deferred
