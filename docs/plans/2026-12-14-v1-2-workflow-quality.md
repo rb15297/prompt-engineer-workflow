@@ -20,14 +20,14 @@ In Phase 3, replace each pending result and evidence entry with the actual outco
 
 | ID | Original requirement | Task | Check and observable outcome | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R1 | Intelligent requirement clarification | T2, T8 | Ambiguity, complete control and approval tests distinguish product choices from repository facts. Only the rewrite ends in Gate 0. | Pending | — |
-| R2 | Baseline verification | T1, T3, T8 | Instructions record commands, revision, results, prior failures and deferred checks. Compare the real baseline with candidate results. | Pending | — |
-| R3 | Requirements traceability | T3, T8, T9 | A six-field row maps each original requirement to work and evidence inside Acceptance criteria. All ten plan sections remain ordered. | Pending | — |
-| R4 | Failure handling and recovery | T4, T8 | Failed-check fixture requires diagnosis, a pause for dependent work, bounded repair, repeat checks and reviews, or escalation. | Pending | — |
-| R5 | Independent final acceptance review | T4, T9 | Both task reviews remain. A fresh reviewer checks completeness against the original request before the PR summary. Missing or stale evidence blocks sign-off. | Pending | — |
-| R6 | Intelligent project-rule selection | T5 | Mandatory, matching, uncertain, omitted and over-budget cases preserve safe inclusion, deterministic order, limits and diagnostics for both aliases and story review. | Pending | — |
-| R7 | Structured MCP output | T6, T8 | Every successful tool result has one compatible text block and equivalent structured metadata. Both aliases, schema validation, errors and multiline markers are covered over stdio. | Pending | — |
-| R8 | Handoff and resume continuity | T7 | Requested handoffs identify branch, commit, working changes, approvals, evidence, pending reviews and next action. Resume detects stale context before work. | Pending | — |
+| R1 | Intelligent requirement clarification | T2, T8 | Ambiguity, complete control and approval tests distinguish product choices from repository facts. Only the rewrite ends in Gate 0. | Pack checks passed | `699bc5f` · Four clarification cases in `pack-format.test.ts` cover complete input, material ambiguity, repository facts and fresh approval. |
+| R2 | Baseline verification | T1, T3, T8 | Instructions record commands, revision, results, prior failures and deferred checks. Compare the real baseline with candidate results. | Passed | `7797ebe` · Baseline and deferred-check assertions plus both T1 runs in Research context. The cache failure was environmental. |
+| R3 | Requirements traceability | T3, T8, T9 | A six-field row maps each original requirement to work and evidence inside Acceptance criteria. All ten plan sections remain ordered. | Passed | `7797ebe` · Ordered headings and evidence table assertions in `pack-format.test.ts`. This register tracks the release. |
+| R4 | Failure handling and recovery | T4, T8 | Failed-check fixture requires diagnosis, a pause for dependent work, bounded repair, repeat checks and reviews, or escalation. | Pack checks passed | `d9ea047` · Ordered failure checks cover a passing or failed baseline, escalation after two attempts and mandatory reruns. |
+| R5 | Independent final acceptance review | T4, T9 | Both task reviews remain. A fresh reviewer checks completeness against the original request before the PR summary. Missing or stale evidence blocks sign-off. | Pack checks passed | `d9ea047` · Review order and evidence blocking verified in `pack-format.test.ts`. Release review due in T9. |
+| R6 | Intelligent project-rule selection | T5 | Mandatory, matching, uncertain, omitted and over-budget cases preserve safe inclusion, deterministic order, limits and diagnostics for both aliases and story review. | Passed locally | `287c423` · 19 loader and stdio tests cover all three rule-aware names, omissions, target validation, link handling and mandatory budgets. |
+| R7 | Structured MCP output | T6, T8 | Every successful tool result has one compatible text block and equivalent structured metadata. Both aliases, schema validation, errors and multiline markers are covered over stdio. | Passed locally | `81c8e3d` · 24 targeted checks plus four compiled calls with embedded markers matched text builders, advertised fields and `structuredContent`. |
+| R8 | Handoff and resume continuity | T7 | Requested handoffs identify branch, commit, working changes, approvals, evidence, pending reviews and next action. Resume detects stale context before work. | Passed | `beb318e` · 29 pack and root tests include request-only checkpoints, missing plan, stale state, progress updates and scope changes. |
 | C1 | Preserve architecture, gates and v1.1 behavior | T2–T9 | Existing tests remain effective. Four local tools, exact alias parity, simple rewrite modes, story boundaries, validation, startup and packaging still work. | Pending | — |
 | C2 | Automated regressions and invoice comparison | T1–T9 | Run tests first for each change. Compare v1.1 and candidate under identical inputs, including controls. Separate observed Cursor behavior from emitted text. | Pending | — |
 | C3 | Deliver on the existing branch and verify Actions | T9 | Match package, lock and server versions. Review the saved summary, then verify the pushed SHA and all four CI jobs. No merge or release. | Pending | — |
@@ -192,6 +192,7 @@ After each task, obtain an independent specification review followed by a separa
 | T5 | 8 initial failures, then 2 review regressions. Build, 19 targeted and 41 total tests passed. Eight additional glob cases passed. | Passed after reserving BOM and commented mandatory headers and warning on truncation. | Passed. Conservative fallback, budgets and both marker cases verified. |
 | T6 | 4 initial failures. Build, 24 targeted and 43 total tests passed. All four stdio results matched their string builders and schemas. | Passed. Documented SDK and Zod minimums. | Passed. Output validation, error recovery and exact locked versions verified. |
 | T7 | 5 failing handoff cases and 1 failing approval regression before fixes. Build, 29 targeted and 49 total tests passed. | Passed on both review rounds. Handoffs remain opt-in. | Passed after distinguishing routine evidence updates from scope changes. |
+| T8 | Replayed regressions on v1.1, which lacked structured results and clarification and traceability guidance. Build, 50/50 tests and LF and CRLF fixture runs passed. | Passed. Exact project rule, invoice, control and failure case checked over stdio. | Passed. Independent replay produced the same comparison report. |
 
 ### T1 · Establish the local baseline
 
@@ -287,7 +288,7 @@ Cover an early handoff with no plan, an unresolved Gate 2, an unchanged approved
 
 ### T8 · Compare v1.1 with the candidate
 
-- [ ] **T8 — Repeatable regression and comparison.** Add `tests/fixtures/invoice-project/AGENTS.md` with the exact line above, `tests/invoice.test.ts` for repeatable candidate assertions and `tests/compare-invoice.ts` for two compiled versions. Share scenario data via `tests/invoice-cases.ts` if needed. Reuse the stdio client pattern in `tests/mcp-stdio.test.ts`. Use explicit paths to both compiled entries and the same absolute fixture directory. Keep `npm test` independent of a second checkout and any network connection.
+- [x] **T8 — Repeatable regression and comparison.** Add `tests/fixtures/invoice-project/AGENTS.md` with the exact line above, `tests/invoice.test.ts` for repeatable candidate assertions and `tests/compare-invoice.ts` for two compiled versions. Share scenario data via `tests/invoice-cases.ts` if needed. Reuse the stdio client pattern in `tests/mcp-stdio.test.ts`. Use explicit paths to both compiled entries and the same absolute fixture directory. Keep `npm test` independent of a second checkout and any network connection.
 
 ```sh
 node --import tsx tests/compare-invoice.ts "$V11_ENTRY" "$CANDIDATE_ENTRY"
