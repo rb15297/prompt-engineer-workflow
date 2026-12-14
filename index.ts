@@ -233,12 +233,14 @@ export function loadProjectRulesSection(
   return { section: sections.join("\n"), notes };
 }
 
-export function buildDelegationPack(parts: {
+type DelegationPackParts = {
   nextSteps: string;
   system: string;
   user: string;
   payload: Record<string, unknown>;
-}): string {
+};
+
+export function buildDelegationPack(parts: DelegationPackParts): string {
   return `# Local Prompt Engineer — Cursor completes this
 
 > No external API is called. Cursor's chat model executes this pack in-thread.
@@ -323,12 +325,18 @@ When Context7 is available, call resolve-library-id and then query-docs. Batch b
 
 Durable memory belongs in docs/plans, docs/pr, and docs/handoffs (resume only). Keep the parent context lean. Make no edits in Phase 1. Do not skip Phase 2 or the Phase 3 reviews.`;
 
-export function buildPlanBuildPack(args: {
+type PlanBuildArgs = {
   prompt: string;
   language: string;
   projectRoot: string;
   targetPaths?: string[];
-}): string {
+};
+
+export function buildPlanBuildPack(args: PlanBuildArgs): string {
+  return buildDelegationPack(buildPlanBuildParts(args));
+}
+
+function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
   const rules = loadProjectRulesSection(args.projectRoot, args.targetPaths);
   const hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `Ask one focused question and wait only if a material product choice cannot be inferred from the request and only the user can decide. Do not present the rewrite or Gate 0 while that choice is unresolved.
@@ -385,7 +393,7 @@ ${rules.section}`;
       .join("\n")}`;
   }
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
@@ -395,14 +403,20 @@ ${rules.section}`;
       language: args.language,
       hasProjectRules,
     },
-  });
+  };
 }
 
-export function buildRewriteCodingPromptPack(args: {
+type RewriteArgs = {
   prompt: string;
   language: string;
   confirmBeforeRun: boolean;
-}): string {
+};
+
+export function buildRewriteCodingPromptPack(args: RewriteArgs): string {
+  return buildDelegationPack(buildRewriteParts(args));
+}
+
+function buildRewriteParts(args: RewriteArgs): DelegationPackParts {
   const workflow = args.confirmBeforeRun
     ? "prompt_rewrite_run_gate"
     : "prompt_rewrite_only";
@@ -427,20 +441,26 @@ ${args.prompt}
 
 Format this into an optimal self-contained coding prompt for Cursor AI. Programming language: ${args.language}.`;
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
     payload: { version: 3, workflow, language: args.language },
-  });
+  };
 }
 
-export function buildStoryScopeReviewPack(args: {
+type StoryScopeReviewArgs = {
   story: string;
   language: string;
   projectRoot: string;
   targetPaths?: string[];
-}): string {
+};
+
+export function buildStoryScopeReviewPack(args: StoryScopeReviewArgs): string {
+  return buildDelegationPack(buildStoryScopeReviewParts(args));
+}
+
+function buildStoryScopeReviewParts(args: StoryScopeReviewArgs): DelegationPackParts {
   const skill = loadBundledSkill("story-scope-review");
   const rules = loadProjectRulesSection(args.projectRoot, args.targetPaths);
   const hasProjectRules = rules.section.trim().length > 0;
@@ -475,7 +495,7 @@ ${rules.section}`;
       .join("\n")}`;
   }
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
@@ -487,11 +507,15 @@ ${rules.section}`;
       skillName: "story-scope-review",
       hasProjectRules,
     },
-  });
+  };
 }
 
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
+}
+
+function packResult(parts: DelegationPackParts) {
+  return { ...toolOk(buildDelegationPack(parts)), structuredContent: parts.payload };
 }
 
 export function toolError(message: string) {
@@ -538,15 +562,20 @@ export function createServer(): McpServer {
           .optional()
           .describe("If true, include a yes/go run gate after the rewrite"),
       },
+      outputSchema: {
+        version: z.literal(3),
+        workflow: z.enum(["prompt_rewrite_only", "prompt_rewrite_run_gate"]),
+        language: z.string(),
+      },
     },
     async (args) => {
       try {
-        const text = buildRewriteCodingPromptPack({
+        const parts = buildRewriteParts({
           prompt: args.prompt,
           language: args.language,
           confirmBeforeRun: args.confirm_before_run ?? false,
         });
-        return toolOk(text);
+        return packResult(parts);
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
@@ -560,13 +589,13 @@ export function createServer(): McpServer {
     target_paths?: string[];
   }) => {
     try {
-      const text = buildPlanBuildPack({
+      const parts = buildPlanBuildParts({
         prompt: args.prompt,
         language: args.language,
         projectRoot: args.project_root,
         targetPaths: args.target_paths,
       });
-      return toolOk(text);
+      return packResult(parts);
     } catch (err) {
       return toolError(err instanceof Error ? err.message : String(err));
     }
@@ -576,6 +605,12 @@ export function createServer(): McpServer {
     ...codingTaskSchema,
     ...projectSchema,
   };
+  const planBuildOutputSchema = {
+    version: z.literal(3),
+    workflow: z.literal("sub_agent_three_phase"),
+    language: z.string(),
+    hasProjectRules: z.boolean(),
+  };
 
   server.registerTool(
     "rewrite_plan_build_workflow",
@@ -584,6 +619,7 @@ export function createServer(): McpServer {
       description:
         "Rewrite into a Research → Plan → Execute sub-agent workflow with human gates. Loads project Cursor rules from project_root.",
       inputSchema: planBuildSchema,
+      outputSchema: planBuildOutputSchema,
     },
     planBuildHandler,
   );
@@ -595,6 +631,7 @@ export function createServer(): McpServer {
       description:
         "Shorthand alias for rewrite_plan_build_workflow. Users can type RPBW in chat as a shortcut.",
       inputSchema: planBuildSchema,
+      outputSchema: planBuildOutputSchema,
     },
     planBuildHandler,
   );
@@ -610,16 +647,24 @@ export function createServer(): McpServer {
         language: codingTaskSchema.language,
         ...projectSchema,
       },
+      outputSchema: {
+        version: z.literal(1),
+        workflow: z.literal("story_scope_review"),
+        language: z.string(),
+        story: z.string(),
+        skillName: z.literal("story-scope-review"),
+        hasProjectRules: z.boolean(),
+      },
     },
     async (args) => {
       try {
-        const text = buildStoryScopeReviewPack({
+        const parts = buildStoryScopeReviewParts({
           story: args.story,
           language: args.language,
           projectRoot: args.project_root,
           targetPaths: args.target_paths,
         });
-        return toolOk(text);
+        return packResult(parts);
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }

@@ -190,6 +190,7 @@ After each task, obtain an independent specification review followed by a separa
 | T3 | 2 new failures before the change. Build passed, 15 pack and 29 total tests green. | Passed. Ten headings and evidence fields retained. | Passed. README example aligned to the actual request. |
 | T4 | 3 failing tests before edits. Build passed, 18 pack and 32 total tests green. | Passed. Two repairs max and independent review required. | Passed. Review ordering and recovery limits consistent. |
 | T5 | 8 initial failures, then 2 review regressions. Build, 19 targeted and 41 total tests passed. Eight additional glob cases passed. | Passed after reserving BOM and commented mandatory headers and warning on truncation. | Passed. Conservative fallback, budgets and both marker cases verified. |
+| T6 | 4 initial failures. Build, 24 targeted and 43 total tests passed. All four stdio results matched their string builders and schemas. | Passed. Documented SDK and Zod minimums. | Passed. Output validation, error recovery and exact locked versions verified. |
 
 ### T1 · Establish the local baseline
 
@@ -251,7 +252,7 @@ Exercise root order, matching and nonmatching rules, multiple paths, missing pat
 
 ### T6 · Return matching structured metadata
 
-- [ ] **T6 — R7, separate change under D1.** Extend `tests/mcp-stdio.test.ts` to retain `structuredContent` and inspect advertised schemas. Extend `tests/pack-format.test.ts` for multiline prompts and marker names. In `index.ts` construct the payload once, serialize it in the current text trailer and return the same metadata on success. Keep the string-returning builder interfaces compatible. Document client behavior in `README.md`. Apply only the dependency range changes agreed in D3 to `package.json` and `package-lock.json`.
+- [x] **T6 — R7, separate change under D1.** Extend `tests/mcp-stdio.test.ts` to retain `structuredContent` and inspect advertised schemas. Extend `tests/pack-format.test.ts` for multiline prompts and marker names. In `index.ts` construct the payload once, serialize it in the current text trailer and return the same metadata on success. Keep the string-returning builder interfaces compatible. Document client behavior in `README.md`. Apply only the dependency range changes agreed in D3 to `package.json` and `package-lock.json`.
 
 Registration shape and result pattern under D3, based on the SDK sources in Research context. The shape belongs on both alias registrations. The example uses local names for the already-built text and payload.
 

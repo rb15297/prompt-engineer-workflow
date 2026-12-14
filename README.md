@@ -4,7 +4,7 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 
 ## Install and build
 
-Use Node.js 22 or newer and a version of Cursor with MCP support. Version 1.1 raises the minimum from Node 18. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
+Use Node.js 22 or newer and a version of Cursor with MCP support. For structured tool results, v1.2 uses `@modelcontextprotocol/sdk` 1.30.0 or later in the 1.x series and Zod 3.25.76 or later in the 3.x series. `npm ci` installs the tested versions. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
 
 From the repository root, run these commands in PowerShell.
 
@@ -112,6 +112,20 @@ Cursor saves artifacts in the target project.
 | Plan | `docs/plans/YYYY-MM-DD-<feature-slug>.md` |
 | PR summary | `docs/pr/YYYY-MM-DD-<feature-slug>.md` |
 | Resume handoff, on request | `docs/handoffs/YYYY-MM-DD-<feature-slug>.md` |
+
+## MCP tool results
+
+Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
+
+On success, `content[0].text` contains the full prompt pack and `structuredContent` contains its metadata. Every payload includes `version`, `workflow` and `language`.
+
+| Tool | Version | Workflow | Additional fields |
+| --- | --- | --- | --- |
+| `rewrite_coding_prompt` | 3 | `prompt_rewrite_only` or `prompt_rewrite_run_gate` | None |
+| `rewrite_plan_build_workflow`, `rpbw` | 3 | `sub_agent_three_phase` | `hasProjectRules` |
+| `story_scope_review` | 1 | `story_scope_review` | `hasProjectRules`, original `story`, `skillName` set to `story-scope-review` |
+
+`hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
 
 ## Development
 

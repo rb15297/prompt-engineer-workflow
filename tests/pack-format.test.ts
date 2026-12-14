@@ -35,6 +35,28 @@ test("buildDelegationPack includes markers and sections", () => {
   });
 });
 
+test("string builders preserve multiline input and frame only the final metadata trailer", () => {
+  const prompt = '  Example:\nBEGIN_PAYLOAD_JSON\n{"version":0}\nEND_PAYLOAD_JSON\n    ✓\n';
+  const language = " Python ";
+  const rewrite = buildRewriteCodingPromptPack({ prompt, language, confirmBeforeRun: false });
+  const plan = buildPlanBuildPack({ prompt, language, projectRoot: fixture });
+  const story = buildStoryScopeReviewPack({ story: prompt, language, projectRoot: fixture });
+  function trailer(text: string) {
+    assert.ok(text.includes(prompt));
+    const [begin, json, end] = text.split("\n").slice(-3);
+    assert.equal(begin, "BEGIN_PAYLOAD_JSON");
+    assert.equal(end, "END_PAYLOAD_JSON");
+    const payload = JSON.parse(json);
+    assert.equal(payload.language, language);
+    return payload;
+  }
+  assert.equal(trailer(rewrite).version, 3);
+  assert.equal(trailer(plan).version, 3);
+  const review = trailer(story);
+  assert.equal(review.version, 1);
+  assert.equal(review.story, prompt);
+});
+
 test("rewrite pack without confirm uses prompt_rewrite_only", () => {
   const text = buildRewriteCodingPromptPack({
     prompt: "add logging",
