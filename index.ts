@@ -183,14 +183,25 @@ The plan must contain these sections in this order:
 
 - At the first authorized point before implementation edits, run deferred baseline checks and update Research context. Keep "not run" and the reason for any still blocked.
 - Dispatch a fresh sub-agent for each plan task. Pass the full task text and reference implementations inline; implementers must not read the plan file themselves.
-- Mirror the research references. Do not introduce new abstractions unless the Decisions section authorizes them; escalate unplanned tradeoffs.
+- Mirror the research references. Do not introduce new abstractions unless the Decisions section authorizes them.
 - Follow Context7-verified snippets embedded in the plan for third-party libraries.
-- Run the relevant build and tests after each task and report failures immediately.
+- Run the relevant build and tests after each task.
 - After each check, update the matching Acceptance criteria rows with the result and evidence. Checked tasks alone do not prove completion.
-- After each task, dispatch a spec-compliance review sub-agent and then a code-quality review sub-agent; update the plan checkboxes.
-- Before drafting the PR summary, re-run every acceptance-criteria command. All commands must pass.
+- After each task, dispatch a spec-compliance review sub-agent and then a code-quality review sub-agent. Check off the task only when checks and both reviews pass.
+
+### Failed checks or reviews
+
+- Report each failure immediately and pause dependent work. Compare with the baseline. A check that previously passed suggests a new regression. The same failure at baseline is an existing issue. Record an environment blocker if tooling or access prevents verification.
+- Never weaken tests, hide or excuse baseline failures. Escalate scope changes and unplanned tradeoffs to the user immediately and wait for a decision.
+- Repair only within approved scope. Rerun affected checks and reviews. Resume dependent work only with fresh passing evidence.
+- After two unsuccessful attempts to correct the same failure, stop and escalate to the user with both attempts, outputs and impact.
+
+### Final verification
+
+- Rerun every acceptance-criteria command. When all pass, dispatch a fresh independent reviewer. Have them start from the original request and approved decisions to catch requirements omitted from the plan. Verify each obligation against the actual diff, check results and every Acceptance criteria row.
+- Omissions, unresolved findings and missing or stale evidence block the PR summary and completion. After any fix, rerun affected checks and reviews, rerun all acceptance commands and repeat the independent review.
 - Draft the PR summary at docs/pr/YYYY-MM-DD-<feature-slug>.md using why-focused capability bullets rather than a file enumeration.
-- Phase 3 completion gate: Do not declare the work complete until all acceptance-criteria commands pass and the PR summary is saved.
+- Phase 3 completion gate: Do not declare the work complete until all acceptance-criteria commands pass, the independent review confirms current evidence for every requirement and the PR summary is saved.
 
 ## Context7
 
@@ -242,7 +253,8 @@ The rewritten prompt must:
 - Persist Phase 1 research into the plan, including reference implementations per layer, conventions, constraints, risks, and files that must not change.
 - Size agent handoffs appropriately and create a docs/handoffs/YYYY-MM-DD-<feature-slug>.md resume artifact only when the user requests a handoff.
 - Require Phase 3 implementers to mirror researched patterns and receive full task text plus reference implementations inline.
-- Verify every acceptance-criteria command before the PR summary.
+- Keep spec-compliance then code-quality reviews for each task. Report failures immediately, pause dependent work, compare with the baseline, repair in scope and rerun affected checks and reviews. Escalate scope changes or tradeoffs immediately and the same failure after two unsuccessful attempts.
+- Rerun every acceptance-criteria command and require a fresh independent review against the original request, approved decisions, diff, check results and Acceptance criteria rows before the PR summary. Catch omissions even outside the plan. Require current evidence and repeat verification and review after fixes.
 - Write the PR summary to docs/pr/YYYY-MM-DD-<feature-slug>.md with why-focused capability bullets, not a file enumeration.
 - Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;

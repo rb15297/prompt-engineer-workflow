@@ -42,6 +42,15 @@ Keep the ten plan sections in order. Use two existing sections for evidence.
 - **Research context** records the baseline as `Revision | Command | Outcome | Existing failure or reason deferred`.
 - **Acceptance criteria** uses `ID | Original requirement | Task | Check | Result | Evidence`. Preserve the original text alongside approved clarifications and split compound requests into one row per independently verifiable obligation. Give each row a stable ID, task and check. Mark pending results `not run` and update results and evidence after each check. Checked tasks alone do not prove completion.
 
+## Phase 3 verification
+
+Run the relevant build and tests after each task, followed by spec-compliance and then code-quality reviews. Check off only tasks that pass all three steps.
+
+- Report any failure immediately and pause dependent work. Compare it with the baseline to distinguish a new regression, an existing issue or an environment blocker. Never weaken tests or hide or excuse existing failures.
+- Escalate scope changes and unplanned tradeoffs immediately. Repair only within approved scope and rerun affected checks and reviews. Resume only with fresh passing evidence. After two unsuccessful attempts on the same failure, stop and give the user both attempts, outputs and impact.
+- Before drafting the PR summary, rerun every acceptance command. Once all pass, have a fresh independent reviewer compare the original request and approved decisions with the diff, check results and every Acceptance criteria row. Look for requirements omitted from the plan. After fixes, repeat affected checks and reviews, all acceptance commands and the independent review.
+- Block the summary and completion for omissions, unresolved findings or missing or stale evidence. Save the PR summary before declaring completion.
+
 ## Agent handoff
 
 The Phase 2 plan includes passive handoff guidance in its **Agent Handoff** section. This records recommended task boundaries but does not create a handoff file.

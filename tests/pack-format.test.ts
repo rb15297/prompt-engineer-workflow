@@ -187,6 +187,54 @@ test("plan-build traces each original obligation to a task, check and evidence",
   assert.match(user, /Acceptance criteria[^\n]*each obligation[^\n]*task[^\n]*check[^\n]*result[^\n]*evidence/i);
 });
 
+function assertInOrder(text: string, ...steps: RegExp[]) {
+  for (const step of steps) {
+    const match = step.exec(text);
+    assert.ok(match, "Expected next instruction matching " + step);
+    text = text.slice(match.index + match[0].length);
+  }
+}
+
+test("Phase 3 pauses for a regression after a passing baseline and verifies the repair", () => {
+  const { execute, user } = planBuildPhases();
+  assertInOrder(execute,
+    /report .*failure.*immediately/i,
+    /pause dependent work/i,
+    /compare .*?baseline/i,
+    /previously passed.*new regression/i,
+    /repair only within .*scope/i,
+    /rerun affected checks and reviews/i,
+    /resume .*only with fresh passing evidence/i,
+  );
+  assert.match(user, /pause dependent work.*baseline.*rerun affected checks and reviews/i);
+});
+
+test("Phase 3 keeps existing failures visible and limits retries", () => {
+  const { execute } = planBuildPhases();
+  assert.match(execute, /same failure at baseline.*existing issue/i);
+  assert.match(execute, /environment blocker/i);
+  assert.match(execute, /never weaken tests.*hide.*excuse baseline failures/i);
+  assert.match(execute, /escalate scope changes.*tradeoffs.*immediately/i);
+  assert.match(execute, /two unsuccessful attempts.*same failure.*stop and escalate.*attempts.*outputs.*impact/i);
+});
+
+test("Phase 3 requires a fresh independent check for omissions before the PR summary", () => {
+  const { execute, user } = planBuildPhases();
+  assertInOrder(execute,
+    /after each task.*spec-compliance review.*code-quality review/i,
+    /re-?run every acceptance-criteria command/i,
+    /fresh independent review/i,
+    /original request.*approved decisions/i,
+    /omitted from the plan/i,
+    /diff.*check results.*every Acceptance criteria row/i,
+    /missing or stale evidence.*block/i,
+    /after any fix.*rerun.*repeat the independent review/i,
+    /draft the PR summary at docs\/pr\//i,
+    /completion gate.*all acceptance-criteria commands pass.*independent review.*PR summary is saved/i,
+  );
+  assert.match(user, /fresh independent review.*original request.*before the PR summary/i);
+});
+
 test("story review permits just the assessment and stops for scope selection", () => {
   const pack = buildStoryScopeReviewPack({ story: "Add alerts", language: "Go", projectRoot: fixture });
   const steps = pack.split("\n## System\n")[0];

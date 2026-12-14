@@ -188,6 +188,7 @@ After each task, obtain an independent specification review followed by a separa
 | T1 | Both baselines passed 22/22 with identical compiled entries and nine-file packages after cache retry. | Passed. Revisions and commands verified. | Passed. Compared package lists and hashes. |
 | T2 | 4 clarification tests failed before edits. Build and 26/26 passed afterward. | Passed. Question, rewrite and gate sequence aligned. | Passed. 12 pack tests and whitespace clean. |
 | T3 | 2 new failures before the change. Build passed, 15 pack and 29 total tests green. | Passed. Ten headings and evidence fields retained. | Passed. README example aligned to the actual request. |
+| T4 | 3 failing tests before edits. Build passed, 18 pack and 32 total tests green. | Passed. Two repairs max and independent review required. | Passed. Review ordering and recovery limits consistent. |
 
 ### T1 · Establish the local baseline
 
@@ -223,7 +224,7 @@ Assert all ten headings in order. Require explicit unrun states and checks defer
 
 ### T4 · Recover, recheck and review the whole request
 
-- [ ] **T4 — R4 and R5.** Add ordered assertions to `tests/pack-format.test.ts` before editing the Phase 3 guidance in `index.ts`, `skills/rpbw/SKILL.md` and `README.md`. Exercise the failed-check case and a failure already present at baseline. Require immediate reporting and distinguish a new regression, an existing issue and an environment blocker. A baseline failure does not excuse a required failing command.
+- [x] **T4 — R4 and R5.** Add ordered assertions to `tests/pack-format.test.ts` before editing the Phase 3 guidance in `index.ts`, `skills/rpbw/SKILL.md` and `README.md`. Exercise the failed-check case and a failure already present at baseline. Require immediate reporting and distinguish a new regression, an existing issue and an environment blocker. A baseline failure does not excuse a required failing command.
 
 ```text
 Failure → pause dependent work → classify against baseline → repair within scope

@@ -86,6 +86,14 @@ Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do n
 
 **Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. Cursor updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
 
+### How Cursor verifies the work
+
+After each task, Cursor runs the build and tests, then checks spec compliance and code quality in separate reviews. If the CSV filter test passed at baseline and now fails, Cursor reports the failure immediately, pauses dependent work and investigates a possible regression. A matching baseline failure remains an open issue. Missing tools or access can block verification.
+
+Cursor keeps tests intact, repairs only within scope and reruns affected checks and reviews before resuming. It asks you about scope changes or tradeoffs immediately. After two unsuccessful attempts to fix the same failure, it stops and shows you both attempts, outputs and impact.
+
+Before the PR summary, Cursor reruns every acceptance command. Once all pass, a fresh independent reviewer compares your original request and approved decisions with the diff, check results and each Acceptance criteria row. This catches requirements dropped from the plan. Missing or stale evidence and unresolved findings block completion. Fixes require fresh checks and another review.
+
 ### Generated artifacts
 
 Cursor saves artifacts in the target project.
