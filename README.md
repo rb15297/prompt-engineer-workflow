@@ -1,86 +1,100 @@
 # Cursor Prompt Engineer Local
 
-A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that packages raw coding requests into structured delegation prompts for Cursor. It is a prompt packager, not an AI client: it calls no external LLM APIs, and Cursor's chat model executes the returned prompts in-thread.
-
-## Requirements
-
-- Node.js 18 or newer
-- Cursor with MCP support
+A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for Cursor. It packages coding requests, project rules and workflow instructions into prompts. Cursor's chat model performs the work in the current conversation. The server uses stdio and makes no external LLM calls.
 
 ## Install and build
 
+Use Node.js 22 or newer and a version of Cursor with MCP support. Version 1.1 raises the minimum from Node 18. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
+
+From the repository root, run these commands in PowerShell.
+
 ```powershell
-npm install
+node --version
+npm ci
 npm run build
+node -p "JSON.stringify(require('node:path').resolve('dist/index.js'))"
 ```
 
-The compiled MCP server is written to `dist/index.js`.
+The final command prints the absolute path with JSON quoting and escaping. Keep the compiled server with its adjacent project files, including the `skills/` folder.
 
-## Connect it to Cursor
+## Connect Cursor
 
-Add the server to `%USERPROFILE%\.cursor\mcp.json`. JSON paths on Windows require escaped backslashes:
+Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macOS or Linux. Merge the entry below into the existing `mcpServers` object. Replace the entire quoted example path with the output of the previous command.
 
 ```json
 {
   "mcpServers": {
     "cursor-prompt-engineer-local": {
       "command": "node",
-      "args": [
-        "C:\\Users\\rossb\\source\\repos\\prompt-engineer-workflow\\dist\\index.js"
-      ]
+      "args": ["C:\\projects\\prompt-engineer-workflow\\dist\\index.js"]
     }
   }
 }
 ```
 
-Preserve any other entries already in `mcpServers`. Restart Cursor (or reload MCP), then confirm that `cursor-prompt-engineer-local` is connected and exposes the four tools below.
+Reload MCP or restart Cursor. Check that the server is connected and lists all four tools. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
 
-## Tools
+To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
 
-| Tool | Purpose |
+## Optional Cursor skills
+
+The server embeds the story assessment instructions and supplies approval rules directly. No personal `prompt-rewrite-run-confirm` skill is required.
+
+Install the bundled skills for Cursor to recognize the `RPBW` shorthand, guide handoffs across chats and offer story sizing as a standalone skill. Preview the changes, then install for your user account.
+
+```powershell
+.\scripts\install-skills.ps1 -WhatIf
+.\scripts\install-skills.ps1
+```
+
+The script copies each `SKILL.md` into its own folder under `~/.cursor/skills/`. Use `-Destination .cursor/skills` for a project-local installation. It preserves existing files, warns on differences and leaves `mcp.json` unchanged. To update a customized skill, compare it with the corresponding file in this repository before merging changes. You can also copy the three subfolders of `skills/` manually. Reload Cursor after installation.
+
+## Choose a tool
+
+| Tool | Use it when | Inputs |
+| --- | --- | --- |
+| `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
+| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root` |
+| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root` |
+| `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
+
+Supply nonblank text for the request and language. Use the absolute path of the open project for `project_root`. The server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
+
+### Try the workflow
+
+With the skills installed, try this in Cursor.
+
+```text
+RPBW: Add CSV export to the reports page. Preserve active filters and test the exported rows.
+```
+
+For broad stories, run `story_scope_review` first and choose a slice or keep the story whole. Choosing a scope grants no phase approval.
+
+| When Cursor stops | What your next approval authorizes |
 | --- | --- |
-| `story_scope_review` | Performs a read-only preflight to decide whether a story should be split into smaller vertical slices. |
-| `rewrite_coding_prompt` | Rewrites a raw coding request into a clear, actionable prompt without adding a multi-phase workflow. |
-| `rewrite_plan_build_workflow` | Produces a Research → Plan → Execute workflow with project-rule context and human approval gates. |
-| `rpbw` | Short alias for `rewrite_plan_build_workflow`. |
+| Gate 0, after showing the rewrite | Read-only research |
+| Gate 1, after summarizing the findings | Writing the plan |
+| Gate 2, after saving the plan and resolving every open decision | Implementation, reviews and verification |
 
-## Recommended workflow
+Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct Cursor to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
 
-1. Run `story_scope_review` before planning. Split oversized stories into focused vertical slices when recommended.
-2. Run `rewrite_plan_build_workflow` (or `rpbw`) for the accepted story.
-3. Review the returned prompt and clear Gate 0 with `yes` or `go`.
-4. Follow the generated Research → Plan → Execute phases. Each phase includes explicit gates; execution begins only after the plan is approved and all open decisions are resolved.
+### Generated artifacts
 
-For a direct rewrite without the three-phase workflow, use `rewrite_coding_prompt`.
+Cursor saves artifacts in the target project.
 
-## Generated artifact paths
-
-The plan-build workflow directs Cursor to save durable artifacts under the target project:
-
-- Plan: `docs/plans/YYYY-MM-DD-<feature-slug>.md`
-- PR summary: `docs/pr/YYYY-MM-DD-<feature-slug>.md`
-- Optional resume handoff, only when requested: `docs/handoffs/YYYY-MM-DD-<feature-slug>.md`
-
-## Companion skill
-
-Generated prompts refer to the Cursor skill `prompt-rewrite-run-confirm` for confirmation-gate handling. That companion skill is not bundled with this repository; install or provide it separately in the Cursor environment where the generated prompt runs.
+| Artifact | Path |
+| --- | --- |
+| Story assessment | `docs/stories/YYYY-MM-DD-<story-slug>.md` |
+| Plan | `docs/plans/YYYY-MM-DD-<feature-slug>.md` |
+| PR summary | `docs/pr/YYYY-MM-DD-<feature-slug>.md` |
+| Resume handoff, on request | `docs/handoffs/YYYY-MM-DD-<feature-slug>.md` |
 
 ## Development
 
-Run the TypeScript entry point directly with `tsx`:
-
-```powershell
-npm run dev
-```
-
-Build and run the compiled server:
-
-```powershell
-npm run build
-npm start
-```
-
-The MCP server communicates over stdio, so normal startup waits for an MCP client connection.
+- `npm test` compiles the server, runs the unit tests and connects an MCP client to the compiled server over stdio.
+- `npm run dev` runs `index.ts` with tsx.
+- `npm run build` followed by `npm start` runs the compiled server. A quiet terminal after the startup message is normal while it waits for an MCP client.
+- `npm pack` builds the distributable npm archive with the executable, skills and installation script.
 
 ## License
 

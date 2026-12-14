@@ -1,20 +1,28 @@
 {
   "name": "cursor-prompt-engineer-local",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local MCP server that returns Cursor prompt-engineering delegation packs (no external LLM APIs).",
   "type": "module",
   "main": "dist/index.js",
+  "files": [
+    "dist/index.js",
+    "dist/index.js.map",
+    "skills",
+    "scripts/install-skills.ps1"
+  ],
   "bin": {
     "cursor-prompt-engineer-local": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "start": "node dist/index.js",
     "dev": "tsx index.ts",
-    "test": "tsx --test tests/**/*.test.ts"
+    "pretest": "npm run build",
+    "test": "tsx --test \"tests/*.test.ts\""
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "license": "MIT",
   "dependencies": {

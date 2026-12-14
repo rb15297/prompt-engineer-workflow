@@ -3,21 +3,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import fs from "node:fs";
-import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 export const SERVER_NAME = "cursor-prompt-engineer-local";
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.1.0";
 export const MAX_RULE_FILE_CHARS = 50_000;
 export const MAX_RULE_TOTAL_CHARS = 120_000;
 
 export type ProjectRulesResult = { section: string; notes: string[] };
 
-export function getRepoRoot(currentFileDir: string = __dirname): string {
+export function getRepoRoot(currentFileDir: string = import.meta.dirname): string {
   return path.basename(currentFileDir) === "dist"
     ? path.dirname(currentFileDir)
     : currentFileDir;
@@ -39,6 +34,9 @@ export function loadBundledSkill(
 export function loadProjectRulesSection(
   projectRoot: string,
 ): ProjectRulesResult {
+  if (!path.isAbsolute(projectRoot)) {
+    throw new Error("project_root must be an absolute path");
+  }
   const root = path.resolve(projectRoot);
   if (!fs.existsSync(root)) {
     throw new Error(`Project root does not exist: ${root}`);
@@ -150,6 +148,8 @@ ${JSON.stringify(parts.payload)}
 END_PAYLOAD_JSON`;
 }
 
+const APPROVAL_RULE = `Stop and wait for a new user message containing only yes or go (ignore case and surrounding whitespace). Approval applies to the current gate only. The original request, earlier approvals and silence do not count.`;
+
 export const THREE_PHASE_WORKFLOW_TEMPLATE = `## Phase 1 — Research
 
 - The parent dispatches explore sub-agents for independent areas, in parallel when domains do not share state.
@@ -175,7 +175,7 @@ The plan must contain these sections in this order:
 9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries
 10. Agent handoff — include sizing guidance and create a handoff only when the user requests one
 
-- Gate 2: After saving the plan, resolve all Open Decisions. The user reviews the plan file and replies yes or go before Phase 3. Gate 2 remains blocked until the Open Decisions table is empty or every item is marked resolved.
+- Gate 2: After saving the plan, resolve all Open Decisions. Only when the table is empty or all items are marked resolved, ask the user to review the plan file and reply yes or go before Phase 3. Stop and wait.
 
 ## Phase 3 — Execute
 
@@ -203,25 +203,23 @@ export function buildPlanBuildPack(args: {
 }): string {
   const rules = loadProjectRulesSection(args.projectRoot);
   const hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `Part A: Output the rewritten three-phase prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
-Part B: Gate 0 — ask the user to reply yes or go before starting Phase 1 research only.
-Do not start any phase until Gate 0 is cleared.
-Gate 2 remains blocked until all Open Decisions are resolved.
-Follow prompt-rewrite-run-confirm for gate handling.`;
+  const nextSteps = `Respond in exactly two parts, without a preamble or an enclosing code fence.
+Part A: Write the rewritten prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
+Part B: After the prompt, ask exactly "Gate 0: Reply yes or go to begin read-only research."
+Do not start any phase yet. Gate 0 authorizes Phase 1 only.
+At Gates 0, 1 and 2: ${APPROVAL_RULE}`;
   const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
 
-Rewrite the user's requirements into a single self-contained prompt that mandates the following workflow template exactly (adapt details to the task; keep all phases, gates, and section requirements):
+For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
 
 ${THREE_PHASE_WORKFLOW_TEMPLATE}
 
 Also:
 - Derive a short kebab-case feature slug from the task.
 - Reference artifact paths docs/plans/YYYY-MM-DD-<feature-slug>.md and docs/pr/YYYY-MM-DD-<feature-slug>.md.
-- Include explicit gate language at the end of each phase section.
-- End with a Goal section restating the original requirements.
-
-Output only the edited prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
-No commentary. Do not wrap the entire rewrite in a markdown code fence.`;
+- Include the Context7 and memory rules within the relevant phases.
+- End each phase with its gate. Require a separate, explicit yes or go at Gate 1 and Gate 2.
+- End Part A with a Goal section restating the original requirements. Keep Gate 0 outside the rewritten prompt.`;
   let user = `Here is my raw prompt:
 
 ${args.prompt}
@@ -274,9 +272,11 @@ export function buildRewriteCodingPromptPack(args: {
     ? "prompt_rewrite_run_gate"
     : "prompt_rewrite_only";
   const nextSteps = args.confirmBeforeRun
-    ? `Part A: Output the rewritten prompt.
-Part B: Ask the user to reply yes or go before implementing (single run gate).
-Do not implement until confirmed. Follow the personal skill prompt-rewrite-run-confirm.`
+    ? `Respond in exactly two parts, without a preamble or an enclosing code fence.
+Part A: Output the rewritten coding prompt.
+Part B: After the prompt, ask exactly "Reply yes or go to implement this prompt."
+${APPROVAL_RULE}
+Do not implement until confirmed. This is a single run gate.`
     : `Output the improved prompt only. No preamble. Do not wrap the entire rewrite in a markdown code fence.
 Do not implement. Do not run plan-build. Do not search the codebase unless the raw prompt explicitly asks for it.`;
   const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
@@ -285,9 +285,7 @@ Every rewritten prompt must:
 1. Preserve the user's goal, constraints, and success criteria.
 2. Add helpful structure: Objective, Context, Constraints, Affected areas, Acceptance criteria, and Language-specific notes for ${args.language}.
 3. Be specific enough to implement. Do not invent vague TBD placeholders unless the raw prompt left items unresolved.
-4. Do not include multi-phase workflows, approval gates, sub-agent orchestration, plan/PR artifact paths, or instructions to wait for confirmation between phases.
-
-Output only the edited prompt. No commentary. Do not wrap the entire rewrite in a markdown code fence.`;
+4. Keep multi-phase workflows, approval gates, sub-agent orchestration and plan/PR artifact paths out of the rewritten prompt itself.`;
   const user = `Here is my raw prompt:
 
 ${args.prompt}
@@ -311,7 +309,7 @@ export function buildStoryScopeReviewPack(args: {
   const rules = loadProjectRulesSection(args.projectRoot);
   const hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `Announce that you are starting Story Scope Review.
-Perform a read-only assessment and save it to docs/stories/YYYY-MM-DD-<story-slug>.md.
+Inspect the project read-only. The only file you may write is the assessment at docs/stories/YYYY-MM-DD-<story-slug>.md.
 Stop and ask the user to pick a slice number or keep the story whole.
 Do not call plan-build and do not implement.`;
   const system = `You are a story-scope reviewer for code-related work in Cursor.
@@ -326,7 +324,7 @@ ${args.story}
 
 Programming language context: ${args.language}.
 
-Determine whether the story should remain whole or be split into smaller vertical slices. Keep the review read-only, save the assessment under docs/stories/, and ask the user to choose a slice number or keep the story whole. Do not plan or implement.`;
+Determine whether the story should remain whole or be split into smaller vertical slices. Save only the assessment, then wait for the user to choose a slice number or keep the story whole. Do not plan or implement.`;
 
   if (hasProjectRules) {
     user += `\n\n## Project Cursor rules
@@ -367,6 +365,16 @@ export function toolError(message: string) {
   };
 }
 
+// Preserve whitespace in code samples while rejecting entirely blank requests.
+const nonBlank = z.string().regex(/\S/, "Must contain non-whitespace text");
+const codingTaskSchema = {
+  prompt: nonBlank.describe("Raw coding request"),
+  language: nonBlank.describe("Programming language"),
+};
+const projectRootSchema = z.string()
+  .refine(path.isAbsolute, "project_root must be an absolute path")
+  .describe("Absolute path to the open workspace folder");
+
 export function createServer(): McpServer {
   const server = new McpServer({
     name: SERVER_NAME,
@@ -380,8 +388,7 @@ export function createServer(): McpServer {
       description:
         "Rewrite a raw coding request into a clearer actionable prompt. No three-phase workflow. Optional confirm-before-run gate.",
       inputSchema: {
-        prompt: z.string().describe("Raw coding request"),
-        language: z.string().describe("Programming language"),
+        ...codingTaskSchema,
         confirm_before_run: z
           .boolean()
           .optional()
@@ -420,11 +427,8 @@ export function createServer(): McpServer {
   };
 
   const planBuildSchema = {
-    prompt: z.string().describe("Raw task / requirements"),
-    language: z.string().describe("Programming language"),
-    project_root: z
-      .string()
-      .describe("Absolute path to the open workspace folder"),
+    ...codingTaskSchema,
+    project_root: projectRootSchema,
   };
 
   server.registerTool(
@@ -454,13 +458,11 @@ export function createServer(): McpServer {
     {
       title: "Story Scope Review",
       description:
-        "Read-only preflight: assess whether a user story should be split into smaller vertical slices before plan-build.",
+        "Assess whether to split a story. Cursor saves only the assessment under docs/stories/ and waits for scope selection.",
       inputSchema: {
-        story: z.string().describe("Raw user story"),
-        language: z.string().describe("Programming language context"),
-        project_root: z
-          .string()
-          .describe("Absolute path to the open workspace folder"),
+        story: nonBlank.describe("Raw user story"),
+        language: codingTaskSchema.language,
+        project_root: projectRootSchema,
       },
     },
     async (args) => {
@@ -488,9 +490,11 @@ async function main(): Promise<void> {
   await server.connect(transport);
 }
 
+// npm links the executable on Unix. Node resolves the module's real path.
 const isDirectRun =
   process.argv[1] != null &&
-  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+  fs.existsSync(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === import.meta.filename;
 
 if (isDirectRun) {
   main().catch((err) => {
