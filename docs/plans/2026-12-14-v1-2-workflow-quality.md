@@ -1,6 +1,6 @@
 # v1.2.0 workflow quality
 
-**14 December 2026 · RPBW Phase 3 · Implementation in progress**
+**14 December 2026 · RPBW Phase 3 · Local acceptance complete**
 
 [rb15297/prompt-engineer-workflow](https://github.com/rb15297/prompt-engineer-workflow) · `codex/v1.2-workflow-quality` · Starting revision `04c48f5b0dc5182484ad48ea5099dfc4ef024457`
 
@@ -20,17 +20,17 @@ In Phase 3, replace each pending result and evidence entry with the actual outco
 
 | ID | Original requirement | Task | Check and observable outcome | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R1 | Intelligent requirement clarification | T2, T8 | Ambiguity, complete control and approval tests distinguish product choices from repository facts. Only the rewrite ends in Gate 0. | Pack checks passed | `699bc5f` · Four clarification cases in `pack-format.test.ts` cover complete input, material ambiguity, repository facts and fresh approval. |
+| R1 | Intelligent requirement clarification | T2, T8 | Ambiguity, complete control and approval tests distinguish product choices from repository facts. Only the rewrite ends in Gate 0. | Passed | `699bc5f`, `99c818d` · Ambiguity, specified control, repository facts and fresh approval checked. No claims about an unobserved model. |
 | R2 | Baseline verification | T1, T3, T8 | Instructions record commands, revision, results, prior failures and deferred checks. Compare the real baseline with candidate results. | Passed | `7797ebe` · Baseline and deferred-check assertions plus both T1 runs in Research context. The cache failure was environmental. |
-| R3 | Requirements traceability | T3, T8, T9 | A six-field row maps each original requirement to work and evidence inside Acceptance criteria. All ten plan sections remain ordered. | Passed | `7797ebe` · Ordered headings and evidence table assertions in `pack-format.test.ts`. This register tracks the release. |
-| R4 | Failure handling and recovery | T4, T8 | Failed-check fixture requires diagnosis, a pause for dependent work, bounded repair, repeat checks and reviews, or escalation. | Pack checks passed | `d9ea047` · Ordered failure checks cover a passing or failed baseline, escalation after two attempts and mandatory reruns. |
-| R5 | Independent final acceptance review | T4, T9 | Both task reviews remain. A fresh reviewer checks completeness against the original request before the PR summary. Missing or stale evidence blocks sign-off. | Pack checks passed | `d9ea047` · Review order and evidence blocking verified in `pack-format.test.ts`. Release review due in T9. |
+| R3 | Requirements traceability | T3, T8, T9 | A six-field row maps each original requirement to work and evidence inside Acceptance criteria. All ten plan sections remain ordered. | Passed | `7797ebe`, `99c818d` · Ten headings and six fields verified. The fixture separates eight original obligations and checks the tracing instructions outside the echoed prompt. |
+| R4 | Failure handling and recovery | T4, T8 | Failed-check fixture requires diagnosis, a pause for dependent work, bounded repair, repeat checks and reviews, or escalation. | Passed | `d9ea047`, `99c818d` · Existing and new failures distinguished. The quoted-field case verifies pause, repair boundaries, rechecks and escalation after two unsuccessful attempts. |
+| R5 | Independent final acceptance review | T4, T9 | Both task reviews remain. A fresh reviewer checks completeness against the original request before the PR summary. Missing or stale evidence blocks sign-off. | Passed | `d9ea047` · Ordered reviews and missing-evidence checks. A fresh reviewer accepted the complete `e01c549` code diff, decisions and evidence and independently reproduced the comparison. |
 | R6 | Intelligent project-rule selection | T5 | Mandatory, matching, uncertain, omitted and over-budget cases preserve safe inclusion, deterministic order, limits and diagnostics for both aliases and story review. | Passed locally | `287c423` · 19 loader and stdio tests cover all three rule-aware names, omissions, target validation, link handling and mandatory budgets. |
 | R7 | Structured MCP output | T6, T8 | Every successful tool result has one compatible text block and equivalent structured metadata. Both aliases, schema validation, errors and multiline markers are covered over stdio. | Passed locally | `81c8e3d` · 24 targeted checks plus four compiled calls with embedded markers matched text builders, advertised fields and `structuredContent`. |
 | R8 | Handoff and resume continuity | T7 | Requested handoffs identify branch, commit, working changes, approvals, evidence, pending reviews and next action. Resume detects stale context before work. | Passed | `beb318e` · 29 pack and root tests include request-only checkpoints, missing plan, stale state, progress updates and scope changes. |
-| C1 | Preserve architecture, gates and v1.1 behavior | T2–T9 | Existing tests remain effective. Four local tools, exact alias parity, simple rewrite modes, story boundaries, validation, startup and packaging still work. | Pending | — |
-| C2 | Automated regressions and invoice comparison | T1–T9 | Run tests first for each change. Compare v1.1 and candidate under identical inputs, including controls. Separate observed Cursor behavior from emitted text. | Pending | — |
-| C3 | Deliver on the existing branch and verify Actions | T9 | Match package, lock and server versions. Review the saved summary, then verify the pushed SHA and all four CI jobs. No merge or release. | Pending | — |
+| C1 | Preserve architecture, gates and v1.1 behavior | T2–T9 | Existing tests remain effective. Four local tools, exact alias parity, simple rewrite modes, story boundaries, validation, startup and packaging still work. | Passed locally | `e01c549` · 51/51 including the original coverage, four stdio tools, matching aliases, input errors, Unix executable and nine package files. |
+| C2 | Automated regressions and invoice comparison | T1–T9 | Run tests first for each change. Compare v1.1 and candidate under identical inputs, including controls. Separate observed Cursor behavior from emitted text. | Passed for MCP output | `99c818d`, `e01c549` · Both compiled versions compared with the same absolute fixture. Five approval lines, project rules, payloads and simple rewrites matched. Live Cursor untested. |
+| C3 | Deliver on the existing branch and verify Actions | T9 | Match package, lock and server versions. Review the saved summary, then verify the pushed SHA and all four CI jobs. No merge or release. | Pre-push review passed | `e01c549` · All version fields aligned at 1.2.0. See the [PR summary](../pr/2026-12-14-v1-2-workflow-quality.md) and final delivery report for the branch and exact-SHA CI verification. |
 
 ### Required commands
 
@@ -193,6 +193,11 @@ After each task, obtain an independent specification review followed by a separa
 | T6 | 4 initial failures. Build, 24 targeted and 43 total tests passed. All four stdio results matched their string builders and schemas. | Passed. Documented SDK and Zod minimums. | Passed. Output validation, error recovery and exact locked versions verified. |
 | T7 | 5 failing handoff cases and 1 failing approval regression before fixes. Build, 29 targeted and 49 total tests passed. | Passed on both review rounds. Handoffs remain opt-in. | Passed after distinguishing routine evidence updates from scope changes. |
 | T8 | Replayed regressions on v1.1, which lacked structured results and clarification and traceability guidance. Build, 50/50 tests and LF and CRLF fixture runs passed. | Passed. Exact project rule, invoice, control and failure case checked over stdio. | Passed. Independent replay produced the same comparison report. |
+| T9 | Version test failed on 1.1.0, then passed on 1.2.0. Final checks 51/51. See Candidate verification and the delivery report for post-push verification. | Passed. Manifest, lockfile, server and package verified. | Passed. Six stdio tests and comparison independently repeated. |
+
+### Candidate verification
+
+On 14 December 2026, the T9 version assertion first failed on 1.1.0. After the bump, the specification review confirmed all four version declarations and the quality reviewer reproduced the comparison byte for byte. A clean rerun on `e01c549707f27efe76b4c69a2a34e90c42bc61c2` passed `npm ci`, `npm run build`, `npm test` (51/51 on Node 24.22.3), `npm pack --dry-run` (nine expected files) and `git diff --check`. The staged and committed ranges were also clean. Strict TypeScript checks covered the implementation and all tests. The rerun against `d622157` produced identical JSON to the first T9 comparison. Live Cursor behavior was unobserved. Windows and Ubuntu CI must run on the eventual push.
 
 ### T1 · Establish the local baseline
 
@@ -298,7 +303,7 @@ Set `V11_ENTRY` to the absolute `dist/index.js` from T1's separate merge checkou
 
 ### T9 · Verify, review and deliver
 
-- [ ] **T9 — Final verification and delivery.** Extend `tests/mcp-stdio.test.ts` to verify the manifest, both root lockfile version fields and advertised server version agree. Set those versions to `1.2.0` in `package.json`, `package-lock.json` and `index.ts`. Check `README.md` and all affected skills against final behavior and the npm package file list. Avoid unrelated lockfile churn.
+- [x] **T9 — Final verification and delivery.** Extend `tests/mcp-stdio.test.ts` to verify the manifest, both root lockfile version fields and advertised server version agree. Set those versions to `1.2.0` in `package.json`, `package-lock.json` and `index.ts`. Check `README.md` and all affected skills against final behavior and the npm package file list. Avoid unrelated lockfile churn.
 
 Run **every acceptance command** in section 2, including T8's two-version comparison on the final build. Record outcomes, remaining environmental limitations and per-task reviews. Complete T9's spec and quality reviews for the candidate changes. A separate fresh reviewer must then check all R1–R8 and C1–C3 obligations against the original request and implementation. Distinguish the post-push CI obligation from pre-summary checks. Stop on any missing pre-summary evidence. Resolve findings and repeat affected commands and reviews before writing the summary.
 
@@ -318,4 +323,4 @@ Use a fresh task agent at each reviewed boundary. T5 and T6 share `index.ts` wit
 
 Create `docs/handoffs/YYYY-MM-DD-v1-2-workflow-quality.md` only on request. Include the plan path, exact branch and SHA, local changes, approved gates, open decisions, previous checks with their revisions, pending reviews and one exact next action. Reconcile with current Git and plan evidence before resuming. Never carry an approval into a new scope.
 
-**Current boundary** · Gate 2 approved. Follow the first unchecked task after reconciling the repository evidence.
+**Current boundary** · Local acceptance passed on `e01c549`, including the independent review of R1–R8, C1–C3 and D1–D9. The [PR summary](../pr/2026-12-14-v1-2-workflow-quality.md) records the comparison. Task checkboxes cover local work and reviews. Delivery requires a normal branch push and all four jobs passing on the final SHA. The delivery report records that SHA and run link after the push. No merge or publication is authorized.
