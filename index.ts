@@ -203,7 +203,11 @@ export function buildPlanBuildPack(args: {
 }): string {
   const rules = loadProjectRulesSection(args.projectRoot);
   const hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `Respond in exactly two parts, without a preamble or an enclosing code fence.
+  const nextSteps = `Ask one focused question and wait only if a material product choice cannot be inferred from the request and only the user can decide. Do not present the rewrite or Gate 0 while that choice is unresolved.
+Leave repository facts such as file locations and test commands for read-only research after Gate 0 approval.
+Incorporate the answer into the rewrite. A clarification reply, even "yes" or "go", never approves a gate.
+
+Once the request is sufficiently specified, proceed directly to the rewrite in exactly two parts, without a preamble or an enclosing code fence.
 Part A: Write the rewritten prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
 Part B: After the prompt, ask exactly "Gate 0: Reply yes or go to begin read-only research."
 Do not start any phase yet. Gate 0 authorizes Phase 1 only.

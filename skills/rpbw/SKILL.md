@@ -25,9 +25,9 @@ For a mixed-language repository, infer the language from the affected area; when
 
 ## Continue with gates
 
-After the tool returns, follow the approval instructions in its response.
+After the tool returns, follow its instructions. If the request leaves a material product choice that only the user can make and you cannot infer the answer, ask one focused question and wait. Save repository facts for approved Phase 1 research. A clarification reply, even `yes` or `go`, never approves a gate.
 
-1. Present the rewritten prompt exactly as the plan-build delegation pack directs.
+1. As soon as the request is sufficiently specified, present the rewritten prompt with any clarification incorporated.
 2. Present **Gate 0** and stop. Do not begin Phase 1 until the user replies with an explicit `yes` or `go`.
 3. In Phase 1, perform read-only research and stop at **Gate 1**.
 4. After approval, write the Phase 2 plan. Resolve every Open Decision before offering **Gate 2**.

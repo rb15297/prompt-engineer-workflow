@@ -186,6 +186,7 @@ After each task, obtain an independent specification review followed by a separa
 | Task | Test or check | Specification review | Code-quality review |
 | --- | --- | --- | --- |
 | T1 | Both baselines passed 22/22 with identical compiled entries and nine-file packages after cache retry. | Passed. Revisions and commands verified. | Passed. Compared package lists and hashes. |
+| T2 | 4 clarification tests failed before edits. Build and 26/26 passed afterward. | Passed. Question, rewrite and gate sequence aligned. | Passed. 12 pack tests and whitespace clean. |
 
 ### T1 · Establish the local baseline
 
@@ -200,7 +201,7 @@ node --version
 
 ### T2 · Clarify only when necessary
 
-- [ ] **T2 — R1 and simple rewrite compatibility.** Extend `tests/pack-format.test.ts` before editing `buildPlanBuildPack` in `index.ts`, `skills/rpbw/SKILL.md` and the scope-to-RPBW guidance in `skills/story-scope-review/SKILL.md`. Keep the clarification rule inside the emitted instructions so it works with older installed skills. Update `README.md`.
+- [x] **T2 — R1 and simple rewrite compatibility.** Extend `tests/pack-format.test.ts` before editing `buildPlanBuildPack` in `index.ts`, `skills/rpbw/SKILL.md` and the scope-to-RPBW guidance in `skills/story-scope-review/SKILL.md`. Keep the clarification rule inside the emitted instructions so it works with older installed skills. Update `README.md`.
 
 Use a conditional instruction along these lines.
 

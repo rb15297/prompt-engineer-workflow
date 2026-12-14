@@ -92,11 +92,43 @@ test("only the confirmed rewrite requests approval outside the rewritten prompt"
   const plain = buildRewriteCodingPromptPack({ ...args, confirmBeforeRun: false });
   const gated = buildRewriteCodingPromptPack({ ...args, confirmBeforeRun: true });
   assert.ok(plain.includes(prompt) && gated.includes(prompt));
+  for (const pack of [plain, gated]) {
+    const instructions = pack.split("\n## User\n")[0];
+    assert.doesNotMatch(instructions, /clarification|focused question|Gate 0|Phase [123]|docs\/(plans|pr)\//i);
+  }
   assert.match(plain, /Do not implement/);
   assert.doesNotMatch(plain, /Part B|reply yes or go/i);
   assert.match(gated, /Part A[\s\S]*Part B[\s\S]*reply yes or go to implement/i);
   assert.match(gated, /stop and wait/i);
   assert.doesNotMatch(gated, /Output only the edited prompt|prompt-rewrite-run-confirm/i);
+});
+
+function planBuildNextSteps(prompt: string) {
+  const pack = buildPlanBuildPack({ prompt, language: "TypeScript", projectRoot: fixture });
+  return pack.split("\n## System\n")[0];
+}
+
+test("a complete request goes straight to the two-part rewrite and Gate 0", () => {
+  const steps = planBuildNextSteps("Export only filtered report rows to CSV and test the row count.");
+  assert.match(steps, /sufficiently specified[^\n]*directly[^\n]*exactly two parts/i);
+  assert.match(steps, /Part A: [^\n]*rewritten prompt[\s\S]*Part B: [^\n]*"Gate 0: Reply yes or go to begin read-only research\."/);
+});
+
+test("plan-build waits before the rewrite only for a material choice the user must make", () => {
+  const steps = planBuildNextSteps("Add CSV export. I haven't decided whether to include hidden columns.");
+  assert.match(steps, /only if[^\n]*material product choice[^\n]*cannot be inferred[^\n]*only the user/i);
+  assert.match(steps, /ask (?:one|a) focused question and wait[^\n]*rewrite or Gate 0/i);
+});
+
+test("plan-build leaves discoverable repository facts for approved research", () => {
+  const steps = planBuildNextSteps("Export filtered rows to CSV using the existing formatter wherever it lives.");
+  assert.match(steps, /repository facts[^\n]*read-only research after Gate 0 approval/i);
+});
+
+test("a yes or go clarification reply still requires fresh approval", () => {
+  const steps = planBuildNextSteps("Add CSV export. Should it include hidden columns?");
+  assert.match(steps, /clarification reply[^\n]*"yes" or "go"[^\n]*never approves a gate/i);
+  assert.match(steps, /Gates 0, 1 and 2:[^\n]*new user message containing only yes or go/i);
 });
 
 test("plan-build gates are explicit, ordered and independent of personal skills", () => {
@@ -110,7 +142,10 @@ test("plan-build gates are explicit, ordered and independent of personal skills"
 
 test("story review permits just the assessment and stops for scope selection", () => {
   const pack = buildStoryScopeReviewPack({ story: "Add alerts", language: "Go", projectRoot: fixture });
-  assert.match(pack, /only file[^\n]*docs\/stories\//i);
-  assert.match(pack, /stop and ask the user to pick a slice/i);
+  const steps = pack.split("\n## System\n")[0];
+  assert.match(steps, /only file[^\n]*docs\/stories\//i);
+  assert.match(steps, /stop and ask the user to pick a slice/i);
+  assert.match(steps, /do not call plan-build and do not implement/i);
+  assert.doesNotMatch(steps, /clarification|focused question|Gate 0/i);
   assert.doesNotMatch(pack, /prompt-rewrite-run-confirm/);
 });

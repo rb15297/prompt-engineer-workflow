@@ -70,6 +70,8 @@ RPBW: Add CSV export to the reports page. Preserve active filters and test the e
 
 For broad stories, run `story_scope_review` first and choose a slice or keep the story whole. Choosing a scope grants no phase approval.
 
+RPBW goes straight to the rewrite and Gate 0 when the request is clear. If Cursor cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. Cursor incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
+
 | When Cursor stops | What your next approval authorizes |
 | --- | --- |
 | Gate 0, after showing the rewrite | Read-only research |
