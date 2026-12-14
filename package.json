@@ -1,6 +1,6 @@
 {
   "name": "cursor-prompt-engineer-local",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local MCP server that returns Cursor prompt-engineering delegation packs (no external LLM APIs).",
   "type": "module",
   "main": "dist/index.js",

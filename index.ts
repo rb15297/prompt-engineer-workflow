@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const SERVER_NAME = "cursor-prompt-engineer-local";
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.2.0";
 export const MAX_RULE_FILE_CHARS = 50_000;
 export const MAX_RULE_TOTAL_CHARS = 120_000;
 

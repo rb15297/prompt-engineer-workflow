@@ -156,6 +156,14 @@ On success, `content[0].text` contains the full prompt pack and `structuredConte
 - `npm run build` followed by `npm start` runs the compiled server. A quiet terminal after the startup message is normal while it waits for an MCP client.
 - `npm pack` builds the distributable npm archive with the executable, skills and installation script.
 
+To compare the invoice CSV request and a small text change, build v1.1.0 and the candidate in separate checkouts. From the candidate repository root, substitute both absolute paths below, with v1.1.0 first.
+
+```powershell
+node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C:\projects\prompt-engineer-workflow\dist\index.js"
+```
+
+The script checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
+
 ## License
 
 [MIT](LICENSE)

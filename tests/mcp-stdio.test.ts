@@ -80,10 +80,18 @@ test("all four tools advertise required payload fields and matching alias schema
   assert.deepEqual(byName.rpbw.outputSchema, byName.rewrite_plan_build_workflow.outputSchema);
 });
 
-test("compiled server advertises the package version and serves all four tools", async (t) => {
+test("manifest, lockfile and compiled server agree on the release version", async (t) => {
   const client = await startServer(t);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  assert.equal(pkg.version, "1.2.0");
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   assert.deepEqual(client.getServerVersion(), { name: pkg.name, version: pkg.version });
+});
+
+test("compiled server serves all four tools", async (t) => {
+  const client = await startServer(t);
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
     "rewrite_coding_prompt", "rewrite_plan_build_workflow", "rpbw", "story_scope_review",
