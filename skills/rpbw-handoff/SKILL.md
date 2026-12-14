@@ -1,78 +1,51 @@
 ---
 name: rpbw-handoff
-description: Use when the user asks to pause, transfer, or resume an RPBW workflow in a new agent or fresh chat.
+description: Use when the user asks to transfer or resume an RPBW workflow in another agent or fresh chat.
 ---
 
 # RPBW Handoff
 
-Use this skill to preserve continuity across agents without restarting the approved workflow or treating stale notes as repository truth.
-
 ## Passive and active handoff
 
-**Passive handoff** is the sizing guidance already written in a plan's **Agent Handoff** section. It recommends safe boundaries between Phase 3 tasks. It does not create a file or transfer control.
+The plan's **Agent handoff** section provides passive sizing only. Recommend boundaries after task verification and reviews. Create no file for a sizing recommendation or a pause alone.
 
-**Active handoff** begins only when the user explicitly asks for a handoff, a new agent, or a fresh chat. Then write `docs/handoffs/YYYY-MM-DD-<feature-slug>.md`, using today's date and the plan's kebab-case feature slug.
-
-You may recommend pausing at a clean boundary—after a task, its reviews, and verification—but do not write a handoff file unless the user says to hand off.
+Save a checkpoint only when the user explicitly requests a handoff. A transfer to another agent or fresh chat grants no gate approval.
 
 ## Outgoing handoff
 
-1. Stop at the safest available boundary. Do not start another task merely to make the handoff look complete.
-2. Inspect the current plan and repository state. Run only the verification appropriate to work claimed as complete.
-3. Reconcile completed plan checkboxes with actual changes and results.
-4. Write the handoff file with:
-   - implementation plan path;
-   - current phase and gate state;
-   - exact task to resume;
-   - completed tasks and review status;
-   - verification commands and their latest results;
-   - unresolved decisions, failures, and escalations;
-   - scope constraints, reference implementations, and files that must not change;
-   - relevant uncommitted or untracked work.
-5. Tell the user where the handoff was saved and stop.
+1. Pause the current phase at the safest available boundary. Leave unfinished work visible. Do not start another task or advance a gate.
+2. Compare the available plan, repository state, approvals and results. Respect the current gate. Before Gate 0, use only information already available. Mark unavailable facts `unknown` and unrun checks `not run` with a reason.
+3. Save only the requested checkpoint at `docs/handoffs/YYYY-MM-DD-<feature-slug>.md`. Use today's date and the plan's kebab-case slug, or derive one from the request. Tell the user the path and stop.
 
-Suggested format:
+If there is **no plan**, record `no plan`, the original request, clarifications, available research and the pending gate. Do not create a plan to complete the handoff. For a saved plan, include its path and identify the approved revision by commit or content hash. Distinguish unapproved edits from progress updates.
+
+Use this format. Tie each command and result to the tested revision, including relevant uncommitted changes. Identify the user reply for each approved gate. List outstanding spec-compliance and code-quality reviews separately.
 
 ```markdown
-# RPBW Handoff: <feature>
+# RPBW Handoff — <feature>
 
-## Plan
-`docs/plans/YYYY-MM-DD-<feature-slug>.md`
+<Phase and pending gate, original request and clarifications, plan path or no plan>
+<Findings, scope constraints, reference implementations and protected files>
 
-## Current state
-<phase, approved gates, current branch, and boundary reached>
+| Branch and SHA | Working changes | Approved gates and plan revision | Exact next action |
+| --- | --- | --- | --- |
+| <branch and HEAD> | <staged, unstaged and untracked paths or clean> | <gate, reply and revision or none> | <one task and reference, check, review or gate> |
 
-## Resume with
-<one exact plan task and its required context>
-
-## Completed work
-- <task, spec review, code-quality review, and plan checkbox state>
-
-## Verification
-- `<command>` — <result and when run>
-
-## Escalations and open decisions
-- <unresolved issue or “None”>
-
-## Constraints and references
-- <scope boundary, required patterns, protected files>
-
-## Working tree
-- <relevant modified, staged, untracked, or committed work>
+| Completed tasks | Pending checks and reviews | Evidence and revision | Blockers |
+| --- | --- | --- | --- |
+| <task IDs and checkbox state> | <remaining commands and reviews> | <command or review, result and revision> | <Open Decisions, failures and escalations or none> |
 ```
 
 ## Incoming handoff
 
-1. Read the handoff and referenced plan.
-2. Run `git status` and inspect relevant diffs and recent commits. Treat the working tree as authoritative when it differs from the handoff.
-3. Reconcile the plan checkboxes, verification claims, gate state, and resume task with repository evidence. Report material discrepancies before changing code.
-4. Continue from the recorded boundary under the existing Phase 3 rules: use the task's research references, run task-level verification, obtain spec-compliance and code-quality reviews, and update plan checkboxes.
-5. Do not rewrite the plan or restart Phase 1 unless the user asks or the evidence shows that the approved context is invalid.
+1. Read the checkpoint and the referenced plan if present. If Gate 0 is pending, return to the clarification or rewrite and gate before repository research.
+2. Compare the recorded branch and SHA with `git status --short --branch` and `git rev-parse HEAD`. Inspect staged and unstaged diffs, untracked files and recent commits. Reconcile plan checkboxes, check and review evidence, gate approvals and the proposed next action against the current work and approved plan revision.
+3. A different branch or SHA, unrecorded changes, conflicting approvals or stale results can invalidate the next action. Preserve all uncommitted work. Report material discrepancies before editing and resolve them with the user. Rerun stale or missing checks and reviews when authorized. Never infer approval or completion from a checkbox.
+4. Resume at the verified boundary under the rules below. Do not restart research or rewrite a valid plan merely because the chat changed.
 
 ## Gate 2 and split work
 
-If the workflow is handed off before Gate 2, record all Open Decisions and the fact that Phase 3 is not approved. The incoming agent may help resolve those decisions, but must not execute until the plan has no unresolved Open Decisions and the user explicitly replies `yes` or `go` at Gate 2.
-
-If Gate 2 is approved and Phase 3 is split across agents, each handoff must identify one exact next task and include its reference implementation context. Approval carries with the unchanged plan; it does not authorize scope changes or skipped task reviews.
-
-If new evidence introduces an unplanned tradeoff, stop and escalate it. Do not hide a design change inside the handoff or resume work.
+- With no plan, continue the last authorized step or present the pending gate. Wait for Gate 1 approval before planning.
+- Unresolved Open Decisions block Gate 2 and Phase 3. Resolve every item before offering Gate 2. Wait for a new user message containing only `yes` or `go` at Gate 2 before execution. Ignore case and surrounding whitespace.
+- For an unchanged approved plan, preserve verified approvals and resume the exact next action. Routine checkbox and evidence updates need no new approval. Follow the task's reference implementations, run verification and obtain spec-compliance then code-quality reviews before checking off the task. Keep evidence current and retain the independent final review.
+- For changed scope, a new tradeoff or uncertain approval, stop and escalate. Obtain fresh approval at the affected gate before proceeding. A handoff cannot authorize new scope or skipped reviews.

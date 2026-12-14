@@ -190,6 +190,31 @@ test("plan-build retains all ten plan sections in order", () => {
   ]);
 });
 
+test("plan-build keeps sizing passive and records a checkpoint only on request", () => {
+  const { plan, user } = planBuildPhases();
+  assert.match(plan, /^10\. Agent handoff — .*passive sizing.*no file/im);
+  assert.match(plan, /only when the user explicitly requests a handoff.*docs\/handoffs\//i);
+  assert.match(plan, /Branch and SHA \| Working changes \| Approved gates and plan revision \| Exact next action/);
+  assert.match(plan, /Completed tasks \| Pending checks and reviews \| Evidence and revision \| Blockers/);
+  assert.match(user, /passive sizing.*only on explicit request/i);
+});
+
+test("plan-build reconciles a handoff before resuming within the approved scope", () => {
+  const { plan, user } = planBuildPhases();
+  assert.match(plan, /no plan.*original request.*pending gate/i);
+  assert.match(plan, /Open Decisions.*block Gate 2.*Phase 3/i);
+  assert.match(plan, /status.*diffs.*commits.*plan checkboxes.*evidence.*approvals/i);
+  assert.match(plan, /report material discrepancies before editing/i);
+  assert.match(plan, /preserve approvals only for unchanged approved scope/i);
+  assert.match(user, /reconcile.*before editing/i);
+});
+
+test("routine progress updates keep approval while changed decisions require a fresh gate", () => {
+  const { plan } = planBuildPhases();
+  assert.match(plan, /checkbox and evidence updates.*no new approval/i);
+  assert.match(plan, /changed scope.*new tradeoff.*uncertain approval.*stop.*fresh approval.*affected gate/i);
+});
+
 test("plan-build records a read-only baseline and defers checks that write files", () => {
   const { research, plan, execute, user } = planBuildPhases();
   assert.match(research, /feasible read-only baseline checks/i);

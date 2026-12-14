@@ -55,9 +55,11 @@ Run the relevant build and tests after each task, followed by spec-compliance an
 
 ## Agent handoff
 
-The Phase 2 plan includes passive handoff guidance in its **Agent Handoff** section. This records recommended task boundaries but does not create a handoff file.
+Use **Agent handoff** for passive sizing only. Suggest boundaries after task checks and reviews. Create no file by default.
 
-If the user asks to hand work to a new agent or fresh chat, use `rpbw-handoff` for the active outgoing or incoming workflow.
+Use `rpbw-handoff` to save a checkpoint only when the user explicitly requests a handoff. If there is no plan, record the original request and pending gate. Include the branch, SHA, working changes, approved gates, plan revision, completed tasks, pending checks and reviews, evidence with its revision, blockers and exact next action.
+
+When asked to resume, follow `rpbw-handoff`. Reconcile repository state, plan checkboxes, evidence and approvals. Report material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. For changed scope, a new tradeoff or uncertain approval, stop and seek fresh approval at the affected gate. Unresolved Open Decisions still block Gate 2 and Phase 3.
 
 ## When not to use
 

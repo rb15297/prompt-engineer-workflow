@@ -47,7 +47,21 @@ Install the bundled skills for Cursor to recognize the `RPBW` shorthand, guide h
 .\scripts\install-skills.ps1
 ```
 
-The script copies each `SKILL.md` into its own folder under `~/.cursor/skills/`. Use `-Destination .cursor/skills` for a project-local installation. It preserves existing files, warns on differences and leaves `mcp.json` unchanged. To update a customized skill, compare it with the corresponding file in this repository before merging changes. You can also copy the three subfolders of `skills/` manually. Reload Cursor after installation.
+The script copies each missing `SKILL.md` into its own folder under `~/.cursor/skills/`. Use `-Destination .cursor/skills` for a project-local installation. It leaves `mcp.json` unchanged. You can also copy missing skill folders manually.
+
+**Updating existing skills** requires a manual merge. Rebuilding the server leaves installed skills unchanged. Rerun the installer with `-WhatIf` to see which files differ. It skips existing files even without `-WhatIf`. From the repository root, compare the installed files (`-`) with the bundled versions (`+`).
+
+```powershell
+$installed = Join-Path $HOME '.cursor/skills'
+foreach ($name in 'rpbw', 'rpbw-handoff', 'story-scope-review') {
+    $file = Join-Path $installed "$name/SKILL.md"
+    if (Test-Path -LiteralPath $file) {
+        git diff --no-index -- "$file" "skills/$name/SKILL.md"
+    }
+}
+```
+
+For project-local skills, set `$installed` to the project's `.cursor/skills` directory. Git exits with code 1 when files differ. Back up any customized files, merge the desired changes into each installed copy and review the diff again to verify your customizations survived. Reload Cursor after installation or updates.
 
 ## Choose a tool
 
@@ -101,6 +115,14 @@ After each task, Cursor runs the build and tests, then checks spec compliance an
 Cursor keeps tests intact, repairs only within scope and reruns affected checks and reviews before resuming. It asks you about scope changes or tradeoffs immediately. After two unsuccessful attempts to fix the same failure, it stops and shows you both attempts, outputs and impact.
 
 Before the PR summary, Cursor reruns every acceptance command. Once all pass, a fresh independent reviewer compares your original request and approved decisions with the diff, check results and each Acceptance criteria row. This catches requirements dropped from the plan. Missing or stale evidence and unresolved findings block completion. Fixes require fresh checks and another review.
+
+### Pause and resume
+
+The plan suggests where to split work. Sizing alone creates no file. Ask Cursor to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask Cursor to resume from the saved path.
+
+The checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
+
+On resume, Cursor compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
 
 ### Generated artifacts
 

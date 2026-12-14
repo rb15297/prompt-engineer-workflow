@@ -289,7 +289,13 @@ The plan must contain these sections in this order:
 7. Scope boundary
 8. Out of scope
 9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries
-10. Agent handoff — include sizing guidance and create a handoff only when the user requests one
+10. Agent handoff — passive sizing only. Recommend task boundaries after verification and reviews. Create no file by default.
+   Only when the user explicitly requests a handoff, pause the workflow and save docs/handoffs/YYYY-MM-DD-<feature-slug>.md. Record the current phase, pending gate, scope, references and two tables.
+   Branch and SHA | Working changes | Approved gates and plan revision | Exact next action
+   Completed tasks | Pending checks and reviews | Evidence and revision | Blockers
+   Include staged, unstaged and untracked work, the plan path, approval evidence and each command, result and tested revision. Mark unknowns explicitly. With no plan, record "no plan", the original request, findings and pending gate. Do not start research or planning to fill gaps.
+   On resume, respect Gate 0 before repository research. Reconcile Git status, staged and unstaged diffs and recent commits with plan checkboxes, evidence and approvals. Check for a different branch or SHA and unexpected working changes. Preserve local work and report material discrepancies before editing. Rerun stale checks and reviews when authorized.
+   Preserve approvals only for unchanged approved scope. Routine checkbox and evidence updates need no new approval. For changed scope, a new tradeoff or uncertain approval, stop and seek fresh approval at the affected gate. Unresolved Open Decisions block Gate 2 and Phase 3. Resume the verified next action under existing gates.
 
 - Gate 2: After saving the plan, resolve all Open Decisions. Only when the table is empty or all items are marked resolved, ask the user to review the plan file and reply yes or go before Phase 3. Stop and wait.
 
@@ -372,7 +378,7 @@ The rewritten prompt must:
 - In Acceptance criteria, preserve the original text and approved clarifications. Map each obligation to a task and check, then record its result and evidence.
 - In Research context, record the read-only baseline, existing failures and reasons for unrun checks. Defer checks that write files until authorized, before implementation edits.
 - Persist Phase 1 research into the plan, including reference implementations per layer, conventions, constraints, risks, and files that must not change.
-- Size agent handoffs appropriately and create a docs/handoffs/YYYY-MM-DD-<feature-slug>.md resume artifact only when the user requests a handoff.
+- Keep Agent handoff to passive sizing. Save a resume checkpoint with both tables only on explicit request. On resume, reconcile repository state, evidence and approvals and report material discrepancies before editing.
 - Require Phase 3 implementers to mirror researched patterns and receive full task text plus reference implementations inline.
 - Keep spec-compliance then code-quality reviews for each task. Report failures immediately, pause dependent work, compare with the baseline, repair in scope and rerun affected checks and reviews. Escalate scope changes or tradeoffs immediately and the same failure after two unsuccessful attempts.
 - Rerun every acceptance-criteria command and require a fresh independent review against the original request, approved decisions, diff, check results and Acceptance criteria rows before the PR summary. Catch omissions even outside the plan. Require current evidence and repeat verification and review after fixes.

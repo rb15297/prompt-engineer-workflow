@@ -191,6 +191,7 @@ After each task, obtain an independent specification review followed by a separa
 | T4 | 3 failing tests before edits. Build passed, 18 pack and 32 total tests green. | Passed. Two repairs max and independent review required. | Passed. Review ordering and recovery limits consistent. |
 | T5 | 8 initial failures, then 2 review regressions. Build, 19 targeted and 41 total tests passed. Eight additional glob cases passed. | Passed after reserving BOM and commented mandatory headers and warning on truncation. | Passed. Conservative fallback, budgets and both marker cases verified. |
 | T6 | 4 initial failures. Build, 24 targeted and 43 total tests passed. All four stdio results matched their string builders and schemas. | Passed. Documented SDK and Zod minimums. | Passed. Output validation, error recovery and exact locked versions verified. |
+| T7 | 5 failing handoff cases and 1 failing approval regression before fixes. Build, 29 targeted and 49 total tests passed. | Passed on both review rounds. Handoffs remain opt-in. | Passed after distinguishing routine evidence updates from scope changes. |
 
 ### T1 · Establish the local baseline
 
@@ -275,7 +276,7 @@ Reuse the current v3 rewrite fields and both workflow values. Story review retai
 
 ### T7 · Resume from verified evidence
 
-- [ ] **T7 — R8.** Extend `tests/pack-format.test.ts` and `tests/repo-root.test.ts` to check the emitted instructions and bundled skill text. Update `skills/rpbw-handoff/SKILL.md`, `skills/rpbw/SKILL.md`, `index.ts` and `README.md`. Preserve passive sizing guidance and active handoffs only on explicit request.
+- [x] **T7 — R8.** Extend `tests/pack-format.test.ts` and `tests/repo-root.test.ts` to check the emitted instructions and bundled skill text. Update `skills/rpbw-handoff/SKILL.md`, `skills/rpbw/SKILL.md`, `index.ts` and `README.md`. Preserve passive sizing guidance and active handoffs only on explicit request.
 
 ```text
 Branch and SHA | Working changes | Approved gates and plan revision | Exact next action
