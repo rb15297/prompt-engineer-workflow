@@ -18,6 +18,10 @@ Do not use it for:
 - a clearly bounded task that is already ready for plan-build;
 - splitting work only by technical layer.
 
+## Project rules
+
+For `story_scope_review` and any later plan-build call, include optional `target_paths` only if the complete set of affected files is already known for that scope. Use a nonempty list of project-relative file paths. Omit it when uncertain to load all rules within the size limits. Supported `.mdc` globs can exclude a rule only if they miss every target. Root files, always-applied rules and uncertain matches stay in scope.
+
 ## Workflow
 
 1. **Capture the story.** Preserve the user's goal, constraints, acceptance criteria, and explicit exclusions. Identify missing information as a sizing signal; do not invent requirements.

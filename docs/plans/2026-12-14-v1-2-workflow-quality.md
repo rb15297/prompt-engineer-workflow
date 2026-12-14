@@ -189,6 +189,7 @@ After each task, obtain an independent specification review followed by a separa
 | T2 | 4 clarification tests failed before edits. Build and 26/26 passed afterward. | Passed. Question, rewrite and gate sequence aligned. | Passed. 12 pack tests and whitespace clean. |
 | T3 | 2 new failures before the change. Build passed, 15 pack and 29 total tests green. | Passed. Ten headings and evidence fields retained. | Passed. README example aligned to the actual request. |
 | T4 | 3 failing tests before edits. Build passed, 18 pack and 32 total tests green. | Passed. Two repairs max and independent review required. | Passed. Review ordering and recovery limits consistent. |
+| T5 | 8 initial failures, then 2 review regressions. Build, 19 targeted and 41 total tests passed. Eight additional glob cases passed. | Passed after reserving BOM and commented mandatory headers and warning on truncation. | Passed. Conservative fallback, budgets and both marker cases verified. |
 
 ### T1 · Establish the local baseline
 
@@ -236,7 +237,7 @@ Under D4, escalate after two unsuccessful attempts to correct the same failure. 
 
 ### T5 · Select rules conservatively
 
-- [ ] **T5 — R6, separate change under D1.** Add tests in `tests/rules-loader.test.ts` and `tests/mcp-stdio.test.ts` before changing `loadProjectRulesSection`, the shared plan-build schema and handler, story schema and pack builders in `index.ts`. Document selection and fallback in `README.md` and applicable skills. Leave simple rewrite input unchanged.
+- [x] **T5 — R6, separate change under D1.** Add tests in `tests/rules-loader.test.ts` and `tests/mcp-stdio.test.ts` before changing `loadProjectRulesSection`, the shared plan-build schema and handler, story schema and pack builders in `index.ts`. Document selection and fallback in `README.md` and applicable skills. Leave simple rewrite input unchanged.
 
 Optional input under D2, using the existing Zod import and a project-relative path validator.
 

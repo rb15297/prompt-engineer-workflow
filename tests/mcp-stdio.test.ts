@@ -70,6 +70,30 @@ test("compiled server advertises the package version and serves all four tools",
   });
 });
 
+test("only rule-aware tools accept target_paths and report whether rules were emitted", async (t) => {
+  const client = await startServer(t);
+  const project_root = fs.mkdtempSync(path.join(os.tmpdir(), "stdio-rules-"));
+  t.after(() => fs.rmSync(project_root, { recursive: true, force: true }));
+  const dir = path.join(project_root, ".cursor", "rules");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "doc.mdc"), "---\nglobs: docs/**\n---\nDOC-RULE");
+  const { tools } = await client.listTools();
+  for (const { name, inputSchema } of tools) {
+    const acceptsPaths = name !== "rewrite_coding_prompt";
+    assert.equal(Object.hasOwn(inputSchema.properties!, "target_paths"), acceptsPaths, name);
+    if (!acceptsPaths) continue;
+    const args = { ...(name === "story_scope_review" ? story : plan), project_root };
+    const all = await call(client, name, args);
+    assert.match(all.text, /DOC-RULE/);
+    assert.equal(all.payload.hasProjectRules, true);
+    assert.deepEqual(await call(client, name, { ...args, target_paths: ["docs/new.md"] }), all);
+    const filtered = await call(client, name, { ...args, target_paths: ["src/app.ts"] });
+    assert.doesNotMatch(filtered.text, /DOC-RULE|## Project Cursor rules|No project rules found/);
+    assert.match(filtered.text, /doc\.mdc.*target/i);
+    assert.equal(filtered.payload.hasProjectRules, false);
+  }
+});
+
 test("invalid requests return tool errors and leave the server ready for the next call", async (t) => {
   const client = await startServer(t);
   const invalid: [string, Record<string, unknown>][] = [
@@ -80,6 +104,12 @@ test("invalid requests return tool errors and leave the server ready for the nex
     ["rpbw", { ...plan, language: "" }],
     ["rpbw", { ...plan, project_root: "" }],
     ["rpbw", { ...plan, project_root: "." }],
+    ["rpbw", { ...plan, target_paths: [] }],
+    ["rpbw", { ...plan, target_paths: ["  "] }],
+    ["rewrite_plan_build_workflow", { ...plan, target_paths: ["/absolute/path"] }],
+    ["rewrite_plan_build_workflow", { ...plan, target_paths: ["src/../file.ts"] }],
+    ["story_scope_review", { ...story, target_paths: ["C:\\file.ts"] }],
+    ["story_scope_review", { ...story, target_paths: ["file.ts", "..\\file.ts"] }],
     ["story_scope_review", { ...story, story: "  " }],
     ["story_scope_review", { ...story, language: "\n" }],
     ["story_scope_review", { ...story, project_root: "." }],

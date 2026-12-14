@@ -54,11 +54,19 @@ The script copies each `SKILL.md` into its own folder under `~/.cursor/skills/`.
 | Tool | Use it when | Inputs |
 | --- | --- | --- |
 | `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
-| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root` |
-| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root` |
+| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
+| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 
 Supply nonblank text for the request and language. Use the absolute path of the open project for `project_root`. The server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
+
+### Project rule selection
+
+Supply `target_paths` only when you know **every** file in scope, including new files. For example, use `"target_paths": ["src/export.ts", "tests/export.test.ts"]` for a change confined to those two files. Use a nonempty list of project-relative file paths. Either slash style works. Absolute paths, `..` segments and wildcards are invalid. If the scope is uncertain, omit the field to load rules without filtering.
+
+The server skips a rule only when simple `.mdc` front matter rules out every target. It recognizes a single-line `globs` value such as `globs: src/**/*.ts`, a comma-separated list or a list like `globs: ["src/**/*.ts", "tests/*.ts"]`. Paths start at the project root. A bare pattern can match a filename anywhere. Matching ignores case, allows one `*` per path segment and one whole `**` segment for zero or more directories.
+
+Root files, `alwaysApply: true` rules, plain Markdown and rules with missing, ambiguous or unsupported metadata stay in scope. Language and prompt keywords never exclude a rule. The loader reserves space for root and always-applied rules while keeping the original order. It truncates each file at 50,000 characters and counts truncation notices toward the 120,000-character total. Loader notes identify skipped files and reasons and warn if even mandatory rules cannot fit.
 
 ### Try the workflow
 

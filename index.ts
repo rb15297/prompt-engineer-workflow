@@ -31,8 +31,81 @@ export function loadBundledSkill(
   return fs.readFileSync(skillPath, "utf8");
 }
 
+// Skip the rest of oversized files, even when looking ahead for mandatory rules.
+function readRulePrefix(file: string, buffer: Buffer): string {
+  const fd = fs.openSync(file, "r");
+  try {
+    let length = 0;
+    while (length < buffer.length) {
+      const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
+      if (!read) break;
+      length += read;
+    }
+    return buffer.toString("utf8", 0, length);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function unquote(value: string): string {
+  return (value[0] === '"' || value[0] === "'") && value.endsWith(value[0])
+    ? value.slice(1, -1)
+    : value;
+}
+
+// Recognize only simple, unambiguous Cursor front matter. Other rules stay in scope.
+function ruleScope(content: string): { mandatory?: boolean; globs?: string[] } {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const end = lines.indexOf("---", 1);
+  if (lines[0] !== "---" || end < 0) return {};
+  const header = lines.slice(1, end);
+  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#.*)?$/i.test(line.trimEnd()))) {
+    return { mandatory: true };
+  }
+
+  const fields = new Map<string, string>();
+  for (const line of header) {
+    if (!line.trim()) continue;
+    const field = /^(description|globs|alwaysApply):(?:[ \t](.*))?$/.exec(line);
+    if (!field || fields.has(field[1])) return {};
+    fields.set(field[1], (field[2] ?? "").trim());
+  }
+  if (fields.has("alwaysApply") && fields.get("alwaysApply") !== "false") return {};
+  if (!/^[\w .,()+/-]*$/.test(unquote(fields.get("description") ?? ""))) return {};
+  const raw = fields.get("globs");
+  if (!raw) return {};
+  const list = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
+  return { globs: list.split(",").map(item => unquote(item.trim())) };
+}
+
+// Match from both ends of a single **. Unsupported patterns cannot prove a mismatch.
+function couldMatch(glob: string, target: string[]): boolean {
+  const parts = glob.toLowerCase().split("/");
+  const recursive = parts.indexOf("**");
+  if (
+    !/^[\w.*\/-]+$/.test(glob) || !/[.*/]/.test(glob) ||
+    recursive !== parts.lastIndexOf("**") ||
+    parts.some(part => !part || part === "." || part === ".." ||
+      (part !== "**" && part.indexOf("*") !== part.lastIndexOf("*")))
+  ) return true;
+
+  // A bare pattern can apply to a basename anywhere in the project.
+  if (parts.length === 1) target = [target.at(-1)!];
+  const extra = target.length - parts.length;
+  if (recursive < 0 ? extra !== 0 : extra < -1) return false;
+  return parts.every((part, i) => {
+    if (part === "**") return true;
+    const name = target[recursive >= 0 && i > recursive ? i + extra : i];
+    const star = part.indexOf("*");
+    if (star < 0) return name === part;
+    return name.length >= part.length - 1 &&
+      name.startsWith(part.slice(0, star)) && name.endsWith(part.slice(star + 1));
+  });
+}
+
 export function loadProjectRulesSection(
   projectRoot: string,
+  targetPaths?: string[],
 ): ProjectRulesResult {
   if (!path.isAbsolute(projectRoot)) {
     throw new Error("project_root must be an absolute path");
@@ -45,6 +118,8 @@ export function loadProjectRulesSection(
     throw new Error(`Project root is not a directory: ${root}`);
   }
 
+  const targets = targetPathsSchema.parse(targetPaths)?.map(file =>
+    path.posix.normalize(file.replaceAll("\\", "/")).toLowerCase().split("/"));
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
     const absolutePath = path.resolve(root, relativePath);
@@ -57,7 +132,8 @@ export function loadProjectRulesSection(
     }
   }
 
-  const rulesRoot = path.join(root, ".cursor", "rules");
+  const cursorDir = path.join(root, ".cursor");
+  const rulesRoot = path.join(cursorDir, "rules");
   const nestedRules: string[] = [];
   function walkRules(directory: string): void {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -75,6 +151,8 @@ export function loadProjectRulesSection(
     }
   }
   if (
+    fs.existsSync(cursorDir) &&
+    !fs.lstatSync(cursorDir).isSymbolicLink() &&
     fs.existsSync(rulesRoot) &&
     !fs.lstatSync(rulesRoot).isSymbolicLink() &&
     fs.statSync(rulesRoot).isDirectory()
@@ -84,8 +162,15 @@ export function loadProjectRulesSection(
   candidates.push(...nestedRules.sort((a, b) => a.localeCompare(b)));
 
   const notes: string[] = [];
-  const sections: string[] = [];
-  let totalChars = 0;
+  if (!candidates.length) {
+    return { section: "", notes: [`No project rules found under ${root}`] };
+  }
+
+  // At most three UTF-8 bytes per UTF-16 code unit, plus one unit to detect truncation.
+  const buffer = Buffer.allocUnsafe(3 * (MAX_RULE_FILE_CHARS + 1));
+  const rules: { name: string; content: string; mandatory: boolean; truncated: boolean }[] = [];
+  let mandatoryChars = 0;
+  let optionalChars = 0;
   for (const relativePath of candidates) {
     const absolutePath = path.resolve(root, relativePath);
     if (
@@ -95,27 +180,54 @@ export function loadProjectRulesSection(
       throw new Error(`Project rule path escapes project root: ${relativePath}`);
     }
 
-    let content = fs.readFileSync(absolutePath, "utf8");
-    if (content.length > MAX_RULE_FILE_CHARS) {
+    const name = relativePath.split(path.sep).join("/");
+    let content = readRulePrefix(absolutePath, buffer);
+    const scope = name.endsWith(".mdc") ? ruleScope(content) : {};
+    const mandatory = name === ".cursorrules" || name === "AGENTS.md" || !!scope.mandatory;
+    if (targets && scope.globs && !scope.globs.some(glob => targets.some(t => couldMatch(glob, t)))) {
+      notes.push(`Skipped project rule ${name} because no glob matches any target path`);
+      continue;
+    }
+    const truncated = content.length > MAX_RULE_FILE_CHARS;
+    if (truncated) {
       content =
         content.slice(0, MAX_RULE_FILE_CHARS) +
         "\n\n[Truncated at 50,000 characters]";
-      notes.push(`Truncated project rule ${relativePath} to 50,000 characters`);
     }
-    if (totalChars + content.length > MAX_RULE_TOTAL_CHARS) {
-      notes.push(
-        `Stopped loading project rules at 120,000 characters before ${relativePath}`,
-      );
-      break;
+    // Bound each group during discovery. A later mandatory rule can shrink the optional budget.
+    if (mandatory) {
+      if (mandatoryChars + content.length > MAX_RULE_TOTAL_CHARS) {
+        notes.push(`Warning: mandatory project rule ${name} cannot fit within 120,000 characters`);
+        continue;
+      }
+      mandatoryChars += content.length;
+    } else {
+      optionalChars += content.length;
+      if (optionalChars > MAX_RULE_TOTAL_CHARS) {
+        notes.push(`Stopped loading project rules at 120,000 characters before ${name}`);
+        continue;
+      }
     }
-
-    const headerPath = relativePath.split(path.sep).join("/");
-    sections.push(`### ${headerPath}\n\n${content}\n`);
-    totalChars += content.length;
+    rules.push({ name, content, mandatory, truncated });
   }
 
-  if (sections.length === 0) {
-    notes.push(`No project rules found under ${root}`);
+  const sections: string[] = [];
+  let remaining = MAX_RULE_TOTAL_CHARS - mandatoryChars;
+  for (const { name, content, mandatory, truncated } of rules) {
+    if (!mandatory) {
+      remaining -= content.length;
+      if (remaining < 0) {
+        notes.push(`Stopped loading project rules at 120,000 characters before ${name}`);
+        continue;
+      }
+    }
+    if (truncated) {
+      notes.push(`Truncated project rule ${name} to 50,000 characters`);
+      if (mandatory) {
+        notes.push(`Warning: mandatory project rule ${name} exceeds 50,000 characters and is incomplete`);
+      }
+    }
+    sections.push(`### ${name}\n\n${content}\n`);
   }
 
   return { section: sections.join("\n"), notes };
@@ -215,8 +327,9 @@ export function buildPlanBuildPack(args: {
   prompt: string;
   language: string;
   projectRoot: string;
+  targetPaths?: string[];
 }): string {
-  const rules = loadProjectRulesSection(args.projectRoot);
+  const rules = loadProjectRulesSection(args.projectRoot, args.targetPaths);
   const hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `Ask one focused question and wait only if a material product choice cannot be inferred from the request and only the user can decide. Do not present the rewrite or Gate 0 while that choice is unresolved.
 Leave repository facts such as file locations and test commands for read-only research after Gate 0 approval.
@@ -326,9 +439,10 @@ export function buildStoryScopeReviewPack(args: {
   story: string;
   language: string;
   projectRoot: string;
+  targetPaths?: string[];
 }): string {
   const skill = loadBundledSkill("story-scope-review");
-  const rules = loadProjectRulesSection(args.projectRoot);
+  const rules = loadProjectRulesSection(args.projectRoot, args.targetPaths);
   const hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `Announce that you are starting Story Scope Review.
 Inspect the project read-only. The only file you may write is the assessment at docs/stories/YYYY-MM-DD-<story-slug>.md.
@@ -396,6 +510,14 @@ const codingTaskSchema = {
 const projectRootSchema = z.string()
   .refine(path.isAbsolute, "project_root must be an absolute path")
   .describe("Absolute path to the open workspace folder");
+const projectRelativePath = nonBlank.refine(value => {
+  const parts = value.replaceAll("\\", "/").split("/");
+  return value === value.trim() && !/[:*?\0\r\n]/.test(value) &&
+    !!parts[0] && !!parts.at(-1) && parts.at(-1) !== "." && !parts.includes("..");
+}, "Use a project-relative file path without wildcards or traversal");
+const targetPathsSchema = z.array(projectRelativePath).nonempty().optional()
+  .describe("Complete set of project-relative target files. Omit if any targets are uncertain.");
+const projectSchema = { project_root: projectRootSchema, target_paths: targetPathsSchema };
 
 export function createServer(): McpServer {
   const server = new McpServer({
@@ -435,12 +557,14 @@ export function createServer(): McpServer {
     prompt: string;
     language: string;
     project_root: string;
+    target_paths?: string[];
   }) => {
     try {
       const text = buildPlanBuildPack({
         prompt: args.prompt,
         language: args.language,
         projectRoot: args.project_root,
+        targetPaths: args.target_paths,
       });
       return toolOk(text);
     } catch (err) {
@@ -450,7 +574,7 @@ export function createServer(): McpServer {
 
   const planBuildSchema = {
     ...codingTaskSchema,
-    project_root: projectRootSchema,
+    ...projectSchema,
   };
 
   server.registerTool(
@@ -484,7 +608,7 @@ export function createServer(): McpServer {
       inputSchema: {
         story: nonBlank.describe("Raw user story"),
         language: codingTaskSchema.language,
-        project_root: projectRootSchema,
+        ...projectSchema,
       },
     },
     async (args) => {
@@ -493,6 +617,7 @@ export function createServer(): McpServer {
           story: args.story,
           language: args.language,
           projectRoot: args.project_root,
+          targetPaths: args.target_paths,
         });
         return toolOk(text);
       } catch (err) {
