@@ -188,6 +188,10 @@ node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C
 
 The script compares the original v1.1 server with the Enhanced profile. It checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
 
+## Planning v2.0
+
+See the [proposed roadmap](docs/roadmap/v2.0-adaptive-workflows.md) for the scope and acceptance criteria. The [handoff](docs/handoffs/2026-12-15-v2.0-adaptive-workflows.md) includes the starting revision, verification steps and a prompt for a new chat.
+
 ## License
 
 [MIT](LICENSE)
