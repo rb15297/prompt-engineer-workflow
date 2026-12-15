@@ -188,6 +188,37 @@ node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C
 
 The script compares the original v1.1 server with the Enhanced profile. It checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
 
+### Compare workflows against v1.3.0
+
+Start in a clean candidate checkout with Node 22 or 24. Create the pinned baseline in an unused sibling directory and build both servers. Pass absolute paths with the baseline first.
+
+```powershell
+git worktree add --detach ../workflow-v1.3.0 e6bb6686ccc8fd0ae004160fa8f05096805007e8
+Push-Location ../workflow-v1.3.0
+npm ci
+npm run build
+$baseline = (Resolve-Path ./dist/index.js).Path
+Pop-Location
+npm ci
+npm run build
+$candidate = (Resolve-Path ./dist/index.js).Path
+node --import tsx tests/compare-workflows.ts "$baseline" "$candidate" > ../comparison.json
+```
+
+Keep both checkouts clean, including untracked files. To check repeatability, rerun the last command with `../repeat.json` and compare the files. The script normalizes CRLF and known fixture roots in loader notes while preserving paths in user examples.
+
+The JSON report identifies both Git revisions and server versions. Its 36 `comparisons` cover six cases, three profile inputs (Standard, Enhanced and omitted) and both tool names. Each pair records the input, observed profile, preserved requirements, gates, selected rules, emitted text and structured metadata.
+
+Exit code `0` means all checks passed. For `1`, inspect `failures` for the case, tool, profile, side, assertion and expected and actual values. For `2`, read stderr to diagnose invalid inputs, stale builds or incomplete capture.
+
+To verify detection, run the following test from the candidate root. It removes Gate 2 from a copy of the Enhanced stale-handoff response and passes only when the comparator reports the missing gate. Both servers remain unchanged.
+
+```powershell
+node --import tsx --test --test-name-pattern="detects missing Gate 2" tests/workflow-comparison.test.ts
+```
+
+These checks measure MCP output only. For an optional Cursor trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved model behavior unverified.
+
 ## Planning v2.0
 
 See the [proposed roadmap](docs/roadmap/v2.0-adaptive-workflows.md) for the scope and acceptance criteria. The [handoff](docs/handoffs/2026-12-15-v2.0-adaptive-workflows.md) includes the starting revision, verification steps and a prompt for a new chat.
