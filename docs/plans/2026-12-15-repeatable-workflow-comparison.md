@@ -26,37 +26,37 @@ The fragments below come from the handoff, roadmap and approved scope. The check
 
 | ID | Original requirement | Task | Check | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R01 | “a pinned v1.3 build” | T1, T3 | Verify full baseline SHA and server 1.3.0. Reject a wrong revision even if the version matches. | Local pass | Pinned e6bb668. Reversed real entries rejected with exit 2. · ad695e6. |
-| R02 | “candidate using identical fixtures” | T2, T3 | Both entries receive identical case arguments and the same absolute fixture root per case. | Local pass | Same candidate fixture identifiers, prompt and target args in all 36 pairs. · ad695e6. |
-| R03 | “one passing comparison” | T3 | P returns exit 0, complete matrix, zero differences. | Local pass | P · exit 0 twice, 36 keys, no failures. · ad695e6. |
-| R04 | “one intentionally detected mismatch” | T3 | N proves the same comparison function rejects an isolated missing gate. | Local pass | N · removed Gate 2, comparator exit status 1 and named diagnostic. · ad695e6. |
-| R05 | “Keep the existing v1.1 comparison working” | T1, T5 | H passes with unchanged CLI, checks and historical output semantics. | Local pass | H · d622157 vs candidate, both cases passed. · ad695e6. |
-| R06 | “a small text edit” | T2 | C1 preserves heading, body, actions and test request. | Single server passed | C1 heading, unchanged actions and tests · T2. |
-| R07 | “ambiguous invoice export” | T2 | C2 checks eight named obligations and Enhanced clarification instructions. | Single server passed | C2 eight requirements and clarification · T2. |
-| R08 | “fully specified request” | T2 | C3 checks a distinct complete request and Enhanced direct-rewrite instructions. | Single server passed | C3 direct rewrite, heading and docs rule · T2. |
-| R09 | “failed check” | T2 | C4 actually submits a regression case and checks Enhanced recovery. | Single server passed | C4 recovery and escalation · T2. |
-| R10 | “stale handoff” | T2 | C5 submits conflicting revisions and checks Enhanced reconciliation before edits. | Single server passed | C5 multiline checkpoint and reconciliation · T2. |
-| R11 | “multi-system change” | T2 | C6 preserves each system and rollout constraint without changing the selected profile. | Single server passed | C6 API, worker, rollback and client constraints · T2. |
-| R12 | “Record both revisions” | T3 | JSON identifies both full Git SHAs and both reported server versions. | Local pass | JSON includes full baseline and candidate SHAs and versions. · ad695e6. |
-| R13 | “inputs” | T2, T3 | Each record identifies prompt, language, fixture, targets, tool and supplied or omitted profile. | Single server passed | Fixture and target inputs retained · T2. |
-| R14 | “selected profile” | T2 | Derive observed profile from independent instruction checks. Fail on missing or conflicting signals. | Single server passed | Independent profile signals on all calls · T2. |
-| R15 | “preserved requirements” | T2 | Match the entire raw request and each named obligation within the echo. | Single server passed | Full framed echo and named obligations · T2. |
-| R16 | “gates” | T2 | Check Gates 0, 1, 2 in order, fresh approval per phase and both ordered task reviews in instructions. | Single server passed | Ordered gates, fresh approval, task reviews · T2. |
-| R17 | “rule selection” | T2 | Verify actual retained rule bodies, exclusions and skip notes for matching, disjoint and omitted targets. | Single server passed | Both scoped exclusions and omitted targets · T2. |
-| R18 | “text” | T3 | Compare complete normalized output for every identical call across revisions. | Local pass | Full normalized texts identical. Significant whitespace mutation detected. · ad695e6. |
-| R19 | “structured metadata” | T2 | Compare final payload to the advertised v3 fields and structuredContent on each server and across both. | Single server passed | Last three lines and v3 SDK payload · T2. |
-| R20 | “which assertion failed for which case” | T3 | N names case, tool, profile, side, assertion, expected and observed values. | Local pass | Candidate stale-handoff / rpbw / enhanced / gates.gate2 · missing. · ad695e6. |
-| R21 | “Repeat runs on unchanged inputs should agree” | T3 | P repeats the matrix and compares JSON byte for byte. | Local pass | Both 738,838 bytes, SHA-256 b81501c63756f9cb0b741d5149c707beaeedb316659cbd5fc0b09ab531caa5c5. · ad695e6. |
-| R22 | “normalizing machine-specific paths” | T3 | V checks relocated roots and CRLF, preserving meaningful whitespace, examples and rule paths. | Local pass | CRLF and relocated root tests passed. No machine roots in either report. · ad695e6. |
-| R23 | “both shortcuts” | T2 | Existing parity tests verify RPBW → Standard and RPBW+ → Enhanced. Compare explicit calls for both. | Single server passed | Both unchanged fingerprint tests · T2. |
-| R24 | “an omitted profile” | T2 | Omission equals explicit Standard, including after an Enhanced call. | Single server passed | 12 default calls equal Standard · T2. |
-| R25 | “verify alias parity” | T2 | Both names advertise equivalent schemas and return the same result per input. | Single server passed | Schemas and 18 alias pairs · T2. |
-| R26 | “document the exact command” | T4 | Run README examples from a clean candidate and verify argument order, paths and exit meanings. | Reviewed | CLI and examples match the verified argument order and exit codes. Final clean-checkout rerun in T5. |
-| R27 | “Keep deterministic MCP checks separate from manual Cursor trials” | T4 | Report identifies MCP only. README explains the separate trial record and unobserved behavior. | Passed | README separates trial data from emitted MCP checks. No Cursor session observed. |
-| R28 | “Windows and Ubuntu jobs on Node 22 and 24” | T5 | M verifies all four jobs for the tested candidate SHA. | not run | — |
-| R29 | “Verify a clean installation” | T1, T5 | B passes in clean baseline and candidate directories, including package inspection. | Local pass | B · baseline 54/54, candidate 59/59, 16 package files each. · ad695e6. |
-| R30 | “Preserve existing public contracts” | T5 | D and existing tests confirm unchanged tools, profiles, gates, dependencies and package surface. | Local pass | D · protected paths unchanged and no whitespace issues. · ad695e6. |
-| R31 | “Preserve both task reviews” | T1–T5 | Record spec then quality review for each task, with fresh check evidence. | In progress | T1–T4 each passed spec review followed by quality review. |
+| R01 | “a pinned v1.3 build” | T1, T3 | Verify full baseline SHA and server 1.3.0. Reject a wrong revision even if the version matches. | Passed | 6bd0714 · Pinned e6bb668 at version 1.3.0. P passed. Reversed entries rejected with exit 2. |
+| R02 | “candidate using identical fixtures” | T2, T3 | Both entries receive identical case arguments and the same absolute fixture root per case. | Passed | 6bd0714 · Same candidate fixture identifiers, prompt and target args in all 36 pairs. |
+| R03 | “one passing comparison” | T3 | P returns exit 0, complete matrix, zero differences. | Passed | 6bd0714 · P · both runs exited 0. Audited all 36 distinct keys and found no mismatches. |
+| R04 | “one intentionally detected mismatch” | T3 | N proves the same comparison function rejects an isolated missing gate. | Passed | 6bd0714 · N · removed Gate 2, comparator exit status 1 and named diagnostic. |
+| R05 | “Keep the existing v1.1 comparison working” | T1, T5 | H passes with unchanged CLI, checks and historical output semantics. | Passed | 6bd0714 · H · d622157 vs candidate, both cases passed. |
+| R06 | “a small text edit” | T2 | C1 preserves heading, body, actions and test request. | Passed | 6bd0714 · P · six pairs for C1 heading, unchanged actions and tests. |
+| R07 | “ambiguous invoice export” | T2 | C2 checks eight named obligations and Enhanced clarification instructions. | Passed | 6bd0714 · P · six pairs for C2 eight requirements and clarification. |
+| R08 | “fully specified request” | T2 | C3 checks a distinct complete request and Enhanced direct-rewrite instructions. | Passed | 6bd0714 · P · six pairs for C3 direct rewrite, heading and docs rule. |
+| R09 | “failed check” | T2 | C4 actually submits a regression case and checks Enhanced recovery. | Passed | 6bd0714 · P · six pairs for C4 recovery and escalation. |
+| R10 | “stale handoff” | T2 | C5 submits conflicting revisions and checks Enhanced reconciliation before edits. | Passed | 6bd0714 · P · six pairs for C5 multiline checkpoint and reconciliation. |
+| R11 | “multi-system change” | T2 | C6 preserves each system and rollout constraint without changing the selected profile. | Passed | 6bd0714 · P · six pairs for C6 API, worker, rollback and client constraints. |
+| R12 | “Record both revisions” | T3 | JSON identifies both full Git SHAs and both reported server versions. | Passed | 6bd0714 · JSON includes full baseline and candidate SHAs and versions. |
+| R13 | “inputs” | T2, T3 | Each record identifies prompt, language, fixture, targets, tool and supplied or omitted profile. | Passed | 6bd0714 · Fixture and target inputs retained. |
+| R14 | “selected profile” | T2 | Derive observed profile from independent instruction checks. Fail on missing or conflicting signals. | Passed | 6bd0714 · Independent profile signals on all calls. |
+| R15 | “preserved requirements” | T2 | Match the entire raw request and each named obligation within the echo. | Passed | 6bd0714 · Full framed echo and named obligations. |
+| R16 | “gates” | T2 | Check Gates 0, 1, 2 in order, fresh approval per phase and both ordered task reviews in instructions. | Passed | 6bd0714 · Ordered gates, fresh approval, task reviews. |
+| R17 | “rule selection” | T2 | Verify actual retained rule bodies, exclusions and skip notes for matching, disjoint and omitted targets. | Passed | 6bd0714 · Both scoped exclusions and omitted targets. |
+| R18 | “text” | T3 | Compare complete normalized output for every identical call across revisions. | Passed | 6bd0714 · Full normalized texts identical. Significant whitespace mutation detected. |
+| R19 | “structured metadata” | T2 | Compare final payload to the advertised v3 fields and structuredContent on each server and across both. | Passed | 6bd0714 · P · all 72 text payloads match structuredContent and the v3 fields. |
+| R20 | “which assertion failed for which case” | T3 | N names case, tool, profile, side, assertion, expected and observed values. | Passed | 6bd0714 · Candidate stale-handoff / rpbw / enhanced / gates.gate2 · missing. |
+| R21 | “Repeat runs on unchanged inputs should agree” | T3 | P repeats the matrix and compares JSON byte for byte. | Passed | 6bd0714 · P · both reports 738,838 bytes, SHA-256 ef4dabc45200049dbada41b1ca78aa76a0f4ee19534ecbc5d80646aef64b64de. |
+| R22 | “normalizing machine-specific paths” | T3 | V checks relocated roots and CRLF, preserving meaningful whitespace, examples and rule paths. | Passed | 6bd0714 · CRLF and relocated root tests passed. No machine roots in either report. |
+| R23 | “both shortcuts” | T2 | Existing parity tests verify RPBW → Standard and RPBW+ → Enhanced. Compare explicit calls for both. | Passed | 6bd0714 · Both unchanged fingerprint tests. |
+| R24 | “an omitted profile” | T2 | Omission equals explicit Standard, including after an Enhanced call. | Passed | 6bd0714 · P · all 12 omitted calls per server match explicit Standard after Enhanced. |
+| R25 | “verify alias parity” | T2 | Both names advertise equivalent schemas and return the same result per input. | Passed | 6bd0714 · P · both schemas and 18 alias pairs per server match. |
+| R26 | “document the exact command” | T4 | Run README examples from a clean candidate and verify argument order, paths and exit meanings. | Passed | 6bd0714 · README Node commands run in Bash from a clean candidate. Reviewed PowerShell setup separately. |
+| R27 | “Keep deterministic MCP checks separate from manual Cursor trials” | T4 | Report identifies MCP only. README explains the separate trial record and unobserved behavior. | Passed | 6bd0714 · README separates trial data from emitted MCP checks. No Cursor session observed. |
+| R28 | “Windows and Ubuntu jobs on Node 22 and 24” | T5 | M verifies all four jobs for the tested candidate SHA. | Failed on 6bd0714 | [Run 49548353913](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/49548353913) · Ubuntu passed. Windows 22 and 24 failed the new same-version wrong-pin test. T5 paused. |
+| R29 | “Verify a clean installation” | T1, T5 | B passes in clean baseline and candidate directories, including package inspection. | Passed | 6bd0714 · B · baseline 54/54, candidate 59/59, 16 package files each. |
+| R30 | “Preserve existing public contracts” | T5 | D and existing tests confirm unchanged tools, profiles, gates, dependencies and package surface. | Passed | 6bd0714 · D · protected paths unchanged and no whitespace issues. |
+| R31 | “Preserve both task reviews” | T1–T5 | Record spec then quality review for each task, with fresh check evidence. | In progress | T1–T4 passed both reviews. The Windows repair also passed local spec and quality review. Final checkout verification and CI pending. |
 | R32 | “Reconcile results with the original scope” | T5 | Fresh reviewer compares the original request, approved scope, diff, matrix and every row. | not run | — |
 | R33 | “save a dated summary in docs/pr/” | T5 | After acceptance, verify summary exists and records evidence, limitations and deferred work. | not run | — |
 
@@ -175,7 +175,9 @@ The starting branch is `master` at `8eee462f3cb799e840c293cf89fc6d65b1098d1c`. [
 | Both locally | `npm pack --dry-run` | Passed in each | 16 files including modules, maps, four skills and installer. No tests or reports. |
 | Clean worktrees | `git diff --check`, `git status --short` | Passed | No changes in baseline checkouts |
 | d622157 and start | `npm ci`, `npm run build` in v1.1, then H in start | Passed | Real 1.1.0 and 1.3.0 servers. Invoice and control matched historical expectations. |
-| ad695e6 · first comparison | V, P, N, D | Passed after the P command correction below | Final candidate and CI tracked in the register. |
+| ad695e6 · first comparison | V, P, N, D | Passed after the P command correction below | Superseded by the clean rerun on 6bd0714. |
+| 6bd0714 · initial CI candidate | B, H, V, P, N, D | Passed locally | 59/59 full tests, 15/15 focused, 1/1 negative. Both reports identical. |
+| 6bd0714 · [CI run 49548353913](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/49548353913) | M | Failed on Windows | Ubuntu Node 22/24 passed 59/59 each. Both Windows jobs reported 57 passed, 1 failed and 1 platform skip. The synthetic checkout failed the root check before reaching the revision assertion. Installer steps did not run. |
 | Cursor | Manual trials | not run | No observed session. Separate evaluation before release. |
 
 T3 verification correction · The initial P assertion command parsed the two SHA arguments as filenames and failed with ENOENT after two successful comparisons. Restricting the file reads to arguments 1 and 2 preserves the SHA, count and byte-equality assertions. The original evidence is retained in the execution log.
@@ -321,9 +323,11 @@ In C3, Enhanced must retain the docs marker and exclude the source marker. In C6
 
 ### T3 · Compare and demonstrate a detected regression
 
-- [x] Extend `tests/workflow-comparison.ts` and `tests/workflow-comparison.test.ts`. Add `tests/compare-workflows.ts` with two absolute entry arguments, baseline first. Run V, N and P in the first clean candidate snapshot with this CLI.
+- [ ] Extend `tests/workflow-comparison.ts` and `tests/workflow-comparison.test.ts`. Add `tests/compare-workflows.ts` with two absolute entry arguments, baseline first. Run V, N and P in the first clean candidate snapshot with this CLI.
 
 T3 · `ad695e6` passed B, H, V (15 focused and 59 full), P after the verifier correction, N, D and strict TypeScript checking. Reversed, duplicate and dirty checkout arguments each returned exit 2. Spec review confirmed all keys and the negative diagnostic. Quality review confirmed separate file and SHA checks. Both passed in order.
+
+Windows repair · After CI caught the early root rejection, the CLI now checks Git worktree membership and an empty prefix, then compares paths using native path handling. The original wrong-pin assertion remains. Added nested-entry rejection and Windows drive-case coverage. Local build, V, H, N and strict type checking passed. Spec and quality reviews passed in order. Recheck the full candidate and CI before closing T3 and T5.
 
 Resolve the real entries, require distinct checkout roots, verify clean source and SHA using Git without shell interpolation, and validate server identities. Require freshly built entries under each checkout's dist directory. Use a pure comparison function for unit tests and the CLI. Test invalid or reversed paths, a wrong pin, missing records, duplicates, wrong profile, altered obligation, rule loss, malformed payload, alias drift, significant whitespace, relocated roots and CRLF. Confirm setup errors exit 2. Reversed arguments are invalid when the first checkout fails the pin. Verify stdout parses without log prefixes.
 

@@ -74,7 +74,7 @@ test("compares by key and normalizes only CRLF and known loader roots", () => {
   assert.equal(normalizeWorkflowText(text("/other"), "/a"), text("/other"));
 });
 
-test("CLI rejects relative paths and a same-version checkout passed first", t => {
+test("CLI rejects relative paths, nested entries and a same-version checkout passed first", t => {
   const cli = path.join(import.meta.dirname, "compare-workflows.ts");
   function rejects(first: string, reason: RegExp) {
     const run = spawnSync(process.execPath, ["--import", "tsx", cli, first, entry], { encoding: "utf8" });
@@ -90,11 +90,20 @@ test("CLI rejects relative paths and a same-version checkout passed first", t =>
   fs.mkdirSync(path.join(root, "dist"));
   const candidate = path.join(root, "dist", "index.js");
   fs.copyFileSync(entry, candidate);
+  const nested = path.join(root, "nested", "dist", "index.js");
+  fs.mkdirSync(path.dirname(nested), { recursive: true });
+  fs.copyFileSync(entry, nested);
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "1.3.0" }));
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root });
   git("init", "-q");
   git("add", ".");
   git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
     "commit", "--no-gpg-sign", "-qm", "Synthetic candidate");
+  rejects(nested, /Expected dist\/index\.js in a Git checkout/);
   rejects(candidate, /Expected v1\.3\.0 at e6bb668/);
+  if (process.platform === "win32" && /^[a-z]:/i.test(candidate)) {
+    const drive = candidate[0];
+    const otherCase = drive === drive.toUpperCase() ? drive.toLowerCase() : drive.toUpperCase();
+    rejects(otherCase + candidate.slice(1).replaceAll("\\", "/"), /Expected v1\.3\.0 at e6bb668/);
+  }
 });

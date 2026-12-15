@@ -5,6 +5,10 @@ import { captureWorkflows, compareWorkflows, exitStatus } from "./workflow-compa
 
 const pin = "e6bb6686ccc8fd0ae004160fa8f05096805007e8";
 
+function samePath(left: string, right: string) {
+  return path.relative(left, right) === "";
+}
+
 // dist is ignored by Git. Compare against in-memory compiler output without rebuilding either checkout.
 async function checkBuild(root: string, entry: string) {
   const { default: ts } = await import("typescript");
@@ -16,18 +20,20 @@ async function checkBuild(root: string, entry: string) {
   ts.createProgram(config.fileNames, config.options).emit(undefined, (file, source) => {
     if (!file.endsWith(".js")) return;
     if (fs.readFileSync(file, "utf8") !== source) throw new Error(`Stale ${file}. Run npm run build.`);
-    if (fs.realpathSync(file) === entry) checked = true;
+    if (samePath(fs.realpathSync.native(file), entry)) checked = true;
   });
   if (!checked) throw new Error("Server entry is not a compiler output");
 }
 
 function checkout(file: string) {
   if (!path.isAbsolute(file)) throw new Error("Expected an absolute path to dist/index.js");
-  const entry = fs.realpathSync(file);
+  const entry = fs.realpathSync.native(file);
   const root = path.dirname(path.dirname(entry));
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
-  if (entry !== path.join(root, "dist", "index.js") || fs.realpathSync(git("rev-parse", "--show-toplevel")) !== root) {
+  // Ask Git whether cwd is the root. Its absolute path spelling can differ from Node's on Windows.
+  if (!samePath(entry, path.join(root, "dist", "index.js")) ||
+      git("rev-parse", "--is-inside-work-tree") !== "true" || git("rev-parse", "--show-prefix") !== "") {
     throw new Error("Expected dist/index.js in a Git checkout");
   }
   const sha = git("rev-parse", "--verify", "HEAD");
@@ -53,8 +59,8 @@ try {
   if (before.sha !== pin) throw new Error(`Expected v1.3.0 at ${pin}, received ${before.sha}`);
   side = "candidate";
   const after = checkout(args[1]);
-  if (before.root === after.root) throw new Error("Use two distinct checkouts");
-  if (after.root !== fs.realpathSync(path.resolve(import.meta.dirname, ".."))) {
+  if (samePath(before.root, after.root)) throw new Error("Use two distinct checkouts");
+  if (!samePath(after.root, fs.realpathSync.native(path.resolve(import.meta.dirname, "..")))) {
     throw new Error("Run the comparison script from the candidate checkout");
   }
   side = "baseline";
