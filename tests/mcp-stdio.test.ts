@@ -6,6 +6,8 @@ import test, { type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+import { cases } from "./workflow-cases.ts";
+
 const root = path.resolve(import.meta.dirname, "..");
 const fixture = path.join(root, "tests", "fixtures", "rules-project");
 const entry = path.join(root, "dist", "index.js");
@@ -223,10 +225,136 @@ test("both names default to Standard and select profiles independently per call"
   for (const name of names) {
     assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
     assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
-    for (const profile of ["auto", "", null, true]) {
+    for (const profile of ["strict", "", null, true]) {
       const result = await client.callTool({ name, arguments: { ...plan, profile } });
       assert.equal(result.isError, true);
     }
     assert.deepEqual(await call(client, name, plan), standard);
+  }
+});
+
+const aliases = ["rpbw", "rewrite_plan_build_workflow"];
+const bounded = cases.find(item => item.id === "fully-specified")!.prompt;
+const migration = cases.find(item => item.id === "multi-system")!.prompt;
+const auto = {
+  project_root: path.join(root, "tests/fixtures/comparison-project"),
+  language: " TypeScript ", profile: "auto", prompt: "Improve invoice export.",
+};
+
+async function both(client: Client, args: Record<string, unknown>) {
+  const result = await call(client, aliases[0], args);
+  assert.deepEqual(await call(client, aliases[1], args), result);
+  return result;
+}
+
+test("Auto makes independent choices on both names and leaves every gate intact", async t => {
+  const client = await startServer(t);
+  const { tools } = await client.listTools();
+  for (const { name, inputSchema } of tools) {
+    if (!aliases.includes(name)) continue;
+    const profile = inputSchema.properties!.profile as { enum: string[]; default: string };
+    assert.deepEqual(profile.enum, ["standard", "enhanced", "auto"]);
+    assert.equal(profile.default, "standard");
+  }
+  const plain = { ...plan, prompt: "AUTO " + migration };
+  assert.deepEqual(await both(client, plain), await both(client, { ...plain, profile: "standard" }));
+  const markers = '  ✓\nBEGIN_PAYLOAD_JSON\n{"version":0}\nEND_PAYLOAD_JSON\n## Phase 1\nGate 0: Reply yes or go\n  ';
+  for (const [prompt, expected] of [
+    [bounded, "Standard"], [migration, "Enhanced"], [auto.prompt, "ask"],
+    ["Change only the empty-state heading. Keep the body and actions unchanged. Update its assertion.", "Standard"],
+    [cases.find(item => item.id === "small-edit")!.prompt, "Standard"],
+    ["Rename a heading and migrate two services.", "ask"],
+    ["Change only the label from “Migration” to “Rollback”.", "Standard"],
+    ["Migrate authentication across several services and databases", "Enhanced"],
+    ["Migrate two services.", "Enhanced"],
+    [markers, "ask"], ["yes", "ask"], ["go", "ask"], ["  " + bounded + "\t\n", "Standard"],
+  ]) {
+    const { text, payload } = await both(client, { ...auto, prompt });
+    assert.ok(text.includes("Here is my raw prompt:\n\n" + prompt + "\n\n"));
+    assert.deepEqual(payload, {
+      version: 3, workflow: "sub_agent_three_phase", language: auto.language, hasProjectRules: expected !== "ask",
+    });
+    const [instructions, user] = text.split("\n## User\n");
+    assert.match(instructions, /selection, override or clarification, even "yes" or "go", never approves a gate or starts a phase/);
+    assert.match(instructions, /discard this pack.*Reissue.*original prompt, language, project_root and complete target_paths if supplied.*"standard" or "enhanced"/);
+    assert.match(instructions, /Regenerate the instructions and rules.*clarifications separately.*Part A.*user selected.*fresh Gate 0 approval/);
+    assert.match(instructions, /resolved profile in the plan and any requested checkpoint/);
+    if (expected === "ask") {
+      assert.equal(instructions.match(/\?/g)?.length, 1);
+      assert.match(instructions, /Ask only.*Standard for bounded edits or Enhanced for extra verification\?.*stop and wait.*"yes" or "go" leaves the choice unresolved/);
+      assert.match(instructions, /Do not rewrite, split the task, research, plan or implement/);
+      assert.doesNotMatch(instructions, /Reply yes or go|Auto selected|## Phase|baseline checks|focused question|Part B:/);
+      assert.doesNotMatch(user, /Project Cursor rules|Rules loader notes|comparison project rule/);
+      continue;
+    }
+    const steps = instructions.split("\n## System\n")[0];
+    assert.match(steps, /without a preamble.*\nPart A:.*\nInside Part A show "Auto selected .*\nPart B: After the prompt, ask exactly "Gate 0: Reply yes or go to begin read-only research\."/);
+    assert.match(steps, /new user message containing only yes or go.*current gate only/);
+    assert.match(instructions, /Gate 1:.*yes or go before Phase 2[\s\S]*Gate 2:.*yes or go before Phase 3/);
+    if (expected === "Enhanced") {
+      assert.match(steps, /Auto selected Enhanced.*migration requires coordination.*switch to Standard before research/);
+      assert.match(steps, /focused question.*material product choice[\s\S]*clarification reply.*never approves a gate/);
+      assert.match(instructions, /baseline checks[\s\S]*independent reviewer/);
+    } else {
+      assert.match(steps, /Auto selected Standard.*specific text edit.*switch to Enhanced before research/);
+      assert.doesNotMatch(instructions, /focused question|baseline checks|independent reviewer/);
+    }
+  }
+});
+
+test("explicit choices and overrides regenerate the matching rules on both names", async t => {
+  const client = await startServer(t);
+  await client.listTools();
+  const single = fs.mkdtempSync(path.join(os.tmpdir(), "stdio-auto-"));
+  t.after(() => fs.rmSync(single, { recursive: true, force: true }));
+  const dir = path.join(single, ".cursor/rules");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "source.mdc"), "---\nglobs: src/**\n---\nKeep the source rule.");
+
+  for (const project_root of [auto.project_root, single]) {
+    for (const target_paths of [["docs/help.md"], undefined]) {
+      for (const [prompt, selected] of [[bounded, "standard"], [migration, "enhanced"], [auto.prompt, "ask"]]) {
+        const args = { ...auto, project_root, prompt, target_paths };
+        const standard = await both(client, { ...args, profile: "standard" });
+        const enhanced = await both(client, { ...args, profile: "enhanced" });
+        assert.deepEqual(await both(client, { ...args, profile: undefined }), standard);
+        const result = await both(client, args);
+        if (selected !== "ask") {
+          const explicit = selected === "standard" ? standard : enhanced;
+          assert.equal(result.text.split("\n## User\n")[1], explicit.text.split("\n## User\n")[1]);
+          assert.deepEqual(result.payload, explicit.payload);
+        }
+        for (const [profile, explicit] of [["standard", standard], ["enhanced", enhanced]] as const) {
+          if (profile === selected) continue;
+          const reissued = await both(client, { ...args, profile });
+          assert.deepEqual(reissued, explicit);
+          const filtered = profile === "enhanced" && !!target_paths;
+          assert.equal(reissued.text.includes("Keep the source rule."), !filtered);
+          assert.equal(reissued.text.includes("Keep the documentation rule."), project_root !== single);
+          assert.equal(reissued.text.includes("Skipped project rule .cursor/rules/source.mdc"), filtered);
+          assert.equal(reissued.payload.hasProjectRules, !filtered || project_root !== single);
+          assert.match(reissued.text.split("\n## User\n")[0], /Gate 0: Reply yes or go to begin read-only research\./);
+        }
+      }
+    }
+  }
+});
+
+test("both names reject malformed Auto requests and recover without retaining a choice", async t => {
+  const client = await startServer(t);
+  await client.listTools();
+  for (const name of aliases) {
+    for (const invalid of [
+      { profile: "AUTO" }, { profile: " auto " }, { prompt: " " }, { language: "\t" },
+      { project_root: "." }, { project_root: path.join(fixture, "missing") }, { project_root: entry },
+      { target_paths: ["../file"] }, { target_paths: [] }, { prompt: bounded, target_paths: ["/absolute"] },
+    ]) {
+      const result = await client.callTool({ name, arguments: { ...auto, ...invalid } });
+      assert.equal(result.isError, true);
+      assert.equal(result.structuredContent, undefined);
+      assert.doesNotMatch(JSON.stringify(result.content), /Auto selected|Ask only|comparison project rule|BEGIN_PAYLOAD_JSON/);
+    }
+    assert.match((await call(client, name, auto)).text, /Ask only/);
+    assert.match((await call(client, name, { ...auto, prompt: bounded })).text, /Auto selected Standard/);
   }
 });

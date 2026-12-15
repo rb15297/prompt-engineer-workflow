@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { APPROVAL_RULE, gateInstructions } from "./workflows/shared.js";
+import { selectProfile } from "./workflows/profile-selection.js";
 import { standard } from "./workflows/standard.js";
 import { enhanced } from "./workflows/enhanced.js";
 import fs from "node:fs";
@@ -106,10 +107,7 @@ function couldMatch(glob: string, target: string[]): boolean {
   });
 }
 
-export function loadProjectRulesSection(
-  projectRoot: string,
-  targetPaths?: string[],
-): ProjectRulesResult {
+function validateProjectRoot(projectRoot: string): string {
   if (!path.isAbsolute(projectRoot)) {
     throw new Error("project_root must be an absolute path");
   }
@@ -121,7 +119,18 @@ export function loadProjectRulesSection(
     throw new Error(`Project root is not a directory: ${root}`);
   }
 
-  const targets = targetPathsSchema.parse(targetPaths)?.map(file =>
+  return root;
+}
+
+export function loadProjectRulesSection(
+  projectRoot: string,
+  targetPaths?: string[],
+): ProjectRulesResult {
+  return readProjectRules(validateProjectRoot(projectRoot), targetPathsSchema.parse(targetPaths));
+}
+
+function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesResult {
+  const targets = targetPaths?.map(file =>
     path.posix.normalize(file.replaceAll("\\", "/")).toLowerCase().split("/"));
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
@@ -268,11 +277,11 @@ END_PAYLOAD_JSON`;
 // Preserve the previously exported v1.2 template for direct imports.
 export const THREE_PHASE_WORKFLOW_TEMPLATE = enhanced.phases;
 
-const profileSchema = z.enum(["standard", "enhanced"]);
-type Profile = z.infer<typeof profileSchema>;
+const profileSchema = z.enum(["standard", "enhanced", "auto"]);
+type RequestedProfile = z.infer<typeof profileSchema>;
 
 type PlanBuildArgs = {
-  profile?: Profile;
+  profile?: RequestedProfile;
   prompt: string;
   language: string;
   projectRoot: string;
@@ -283,13 +292,40 @@ export function buildPlanBuildPack(args: PlanBuildArgs): string {
   return buildDelegationPack(buildPlanBuildParts(args));
 }
 
+const reissueInstructions = `A profile selection, override or clarification, even "yes" or "go", never approves a gate or starts a phase.
+On an explicit choice or override before research, discard this pack. Reissue the same tool call with the original prompt, language, project_root and complete target_paths if supplied, changing only profile to "standard" or "enhanced" as chosen. Regenerate the instructions and rules. Keep clarifications separately in the client and apply them to the new rewrite. In its Part A, name the chosen profile, explain that the user selected it and offer the other profile before research. Require fresh Gate 0 approval.
+Record the resolved profile in the plan and any requested checkpoint.`;
+
 function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
-  const useEnhanced = args.profile === "enhanced";
+  const root = validateProjectRoot(args.projectRoot);
+  const payload = { version: 3, workflow: "sub_agent_three_phase", language: args.language, hasProjectRules: false };
+  const rawTask = `Here is my raw prompt:\n\n${args.prompt}`;
+  const targets = args.profile === "auto" || args.profile === "enhanced"
+    ? targetPathsSchema.parse(args.targetPaths) : undefined;
+  let useEnhanced = args.profile === "enhanced";
+  let gates = gateInstructions;
+  if (args.profile === "auto") {
+    nonBlank.parse(args.prompt);
+    nonBlank.parse(args.language);
+    const selection = selectProfile(args.prompt);
+    if (selection.kind === "ask") {
+      return {
+        nextSteps: `Ask only "${selection.question}" Then stop and wait for an explicit profile. "yes" or "go" leaves the choice unresolved.`,
+        system: `Do not rewrite, split the task, research, plan or implement while the profile is unresolved.\n${reissueInstructions}`,
+        user: rawTask,
+        payload,
+      };
+    }
+    useEnhanced = selection.profile === "enhanced";
+    const [profile, alternative] = useEnhanced ? ["Enhanced", "Standard"] : ["Standard", "Enhanced"];
+    const notice = `Inside Part A show "Auto selected ${profile}. ${selection.reason} You can switch to ${alternative} before research."`;
+    gates = gateInstructions.replace("\nPart B:", `\n${notice}\nPart B:`);
+  }
   const workflow = useEnhanced ? enhanced : standard;
-  const rules = loadProjectRulesSection(args.projectRoot, useEnhanced ? args.targetPaths : undefined);
-  const hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `${workflow.introduction}\n${gateInstructions}`;
-  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
+  const rules = readProjectRules(root, useEnhanced ? targets : undefined);
+  payload.hasProjectRules = rules.section.trim().length > 0;
+  const nextSteps = `${workflow.introduction}\n${gates}`;
+  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.${args.profile === "auto" ? "\n\n" + reissueInstructions : ""}
 
 For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
 
@@ -301,9 +337,7 @@ Also:
 - Include the Context7 and memory rules within the relevant phases.
 - End each phase with its gate. Require a separate, explicit yes or go at Gate 1 and Gate 2.
 - End Part A with a Goal section restating the original requirements. Keep Gate 0 outside the rewritten prompt.`;
-  let user = `Here is my raw prompt:
-
-${args.prompt}
+  let user = `${rawTask}
 
 Rewrite it as an optimal self-contained three-phase plan-build prompt for Cursor AI. Programming language: ${args.language}.
 
@@ -315,7 +349,7 @@ ${workflow.requirements}
 - Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
 
-  if (hasProjectRules) {
+  if (payload.hasProjectRules) {
     user += `\n\n## Project Cursor rules
 
 Align the rewritten workflow with these project rules:
@@ -332,12 +366,7 @@ ${rules.section}`;
     nextSteps,
     system,
     user,
-    payload: {
-      version: 3,
-      workflow: "sub_agent_three_phase",
-      language: args.language,
-      hasProjectRules,
-    },
+    payload,
   };
 }
 
@@ -521,7 +550,7 @@ export function createServer(): McpServer {
     prompt: string;
     language: string;
     project_root: string;
-    profile?: Profile;
+    profile?: RequestedProfile;
     target_paths?: string[];
   }) => {
     try {
@@ -540,7 +569,7 @@ export function createServer(): McpServer {
 
   const planBuildSchema = {
     profile: profileSchema.default("standard").describe(
-      "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering.",
+      "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering. Auto selects a profile from the request or asks you to choose.",
     ),
     ...codingTaskSchema,
     ...projectSchema,
