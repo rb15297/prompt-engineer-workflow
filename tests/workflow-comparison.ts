@@ -69,6 +69,15 @@ export async function captureWorkflows(entry: string) {
 
 type Check = (assertion: string, expected: unknown, actual: unknown) => void;
 
+// Normalize only the final loader note for the known root, never paths in user examples.
+export function normalizeWorkflowText(text: string, root: string) {
+  const value = text.replaceAll("\r\n", "\n");
+  const end = value.lastIndexOf("\nBEGIN_PAYLOAD_JSON\n");
+  const prefix = "\nRules loader notes:\n- No project rules found under ";
+  if (end < 0 || !value.slice(0, end).endsWith(prefix + root + "\n")) return value;
+  return value.slice(0, end - root.length - 1) + "<fixture>\n" + value.slice(end);
+}
+
 function inspectRules(rules: string, call: Call, check: Check) {
   const docs = ".cursor/rules/docs.mdc";
   const source = ".cursor/rules/source.mdc";
@@ -94,7 +103,7 @@ function inspectRules(rules: string, call: Call, check: Check) {
 function inspect(call: Call, record: WorkflowRecord, check: Check) {
   const scenario = cases.find(c => c.id === call.case)!;
   check("input", call.input, record.input);
-  const text = record.text.replaceAll("\r\n", "\n");
+  const { text } = record;
   // Separate the echo by length. Blank lines and payload markers are legal prompt text.
   const frame = "\n## User\n\nHere is my raw prompt:\n\n";
   const boundary = text.indexOf(frame);
@@ -169,7 +178,9 @@ export function validateWorkflows(records: WorkflowRecord[], side: Failure["side
     const id = key(record);
     if (!matrix.some(call => key(call) === id)) checker(record)("matrix.extra", false, true);
     else if (byKey.has(id)) checker(record)("matrix.duplicate", false, true);
-    else byKey.set(id, record);
+    else byKey.set(id, { ...record,
+      text: normalizeWorkflowText(record.text, path.resolve(fixtures, record.input.fixture)),
+    });
   }
   const validated = matrix.flatMap(call => {
     const record = byKey.get(key(call));
@@ -181,7 +192,7 @@ export function validateWorkflows(records: WorkflowRecord[], side: Failure["side
     function parity(name: string, other: Key) {
       const reference = byKey.get(key(other));
       if (reference) {
-        check(name + ".text", reference.text.replaceAll("\r\n", "\n"), record!.text.replaceAll("\r\n", "\n"));
+        check(name + ".text", reference.text, record!.text);
         check(name + ".structuredContent", reference.structuredContent, record!.structuredContent);
       }
     }
@@ -190,4 +201,38 @@ export function validateWorkflows(records: WorkflowRecord[], side: Failure["side
     return [inspect(call, record, check)];
   });
   return { records: validated, failures };
+}
+
+type Capture = Awaited<ReturnType<typeof captureWorkflows>> & { sha: string };
+
+export function compareWorkflows(before: Capture, after: Capture) {
+  const baseline = validateWorkflows(before.records, "baseline");
+  const candidate = validateWorkflows(after.records, "candidate");
+  const failures = [...baseline.failures, ...candidate.failures];
+  const comparisons = matrix.map(({ case: id, tool, profile }) => {
+    const key = { case: id, tool, profile };
+    const matches = (r: Key) => r.case === id && r.tool === tool && r.profile === profile;
+    const left = baseline.records.find(matches);
+    const right = candidate.records.find(matches);
+    // Missing keys already have a matrix.present diagnostic on the affected side.
+    if (left && right) {
+      for (const field of ["input", "text", "structuredContent", "payload", "observedProfile", "requirements", "gates", "rules"] as const) {
+        if (!isDeepStrictEqual(left[field], right[field])) {
+          failures.push({ ...key, side: "candidate", assertion: "comparison." + field,
+            expected: left[field], actual: right[field] ?? null });
+        }
+      }
+    }
+    return { ...key, baseline: left ?? null, candidate: right ?? null };
+  });
+  return {
+    scope: "Emitted MCP instructions only. Cursor behavior was not tested.",
+    baseline: { sha: before.sha, server: before.server },
+    candidate: { sha: after.sha, server: after.server },
+    comparisons, failures,
+  };
+}
+
+export function exitStatus(report: { failures: Failure[] }) {
+  return report.failures.length ? 1 : 0;
 }
