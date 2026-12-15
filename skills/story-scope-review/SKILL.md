@@ -18,6 +18,10 @@ Do not use it for:
 - a clearly bounded task that is already ready for plan-build;
 - splitting work only by technical layer.
 
+## Project rules
+
+For `story_scope_review` and any later Enhanced plan-build call, include optional `target_paths` only if the complete set of affected files is already known for that scope. Use a nonempty list of project-relative file paths. Omit it when uncertain to load all rules within the size limits. Supported `.mdc` globs can exclude a rule only if they miss every target. Root files, always-applied rules and uncertain matches stay in scope.
+
 ## Workflow
 
 1. **Capture the story.** Preserve the user's goal, constraints, acceptance criteria, and explicit exclusions. Identify missing information as a sizing signal; do not invent requirements.
@@ -60,7 +64,8 @@ After the user chooses:
 
 - **Keep whole:** pass the original story text to `rpbw` or `rewrite_plan_build_workflow`.
 - **Choose a slice:** pass only that slice's complete text—outcome, boundary, constraints, dependencies, and verification—to `rpbw` or `rewrite_plan_build_workflow`. Do not append the other slices as current scope.
-- Choosing a scope does not approve a phase. Show the rewritten workflow and Gate 0, then wait for a fresh `yes` or `go` at each approval gate. Gate 0 approves research only, Gate 1 approves planning only, and Gate 2 approves execution only after all open decisions are resolved.
+- Preserve the requested profile. Use `profile: "standard"` for `RPBW` or an unspecified profile and `profile: "enhanced"` for `RPBW+`. Standard proceeds to the rewrite. Enhanced asks a focused question and waits only if the request leaves a material product choice that only the user can resolve. Repository facts wait for approved research.
+- Neither scope selection nor a clarification reply (even `yes` or `go`) approves a phase. When the request is sufficiently specified, show the rewritten workflow and Gate 0, then wait for a fresh `yes` or `go` at each gate. Gate 0 approves research only, Gate 1 approves planning only, and Gate 2 approves execution only after all open decisions are resolved.
 
 Examples:
 

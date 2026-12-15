@@ -2,9 +2,33 @@
 
 A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for Cursor. It packages coding requests, project rules and workflow instructions into prompts. Cursor's chat model performs the work in the current conversation. The server uses stdio and makes no external LLM calls.
 
+## Choose a workflow
+
+Use one local installation and one MCP configuration. Both shortcuts invoke the same `rpbw` tool. The bundled Cursor skills remove the shortcut and select a profile for that call.
+
+| Shortcut | Profile | Best fit |
+| --- | --- | --- |
+| `RPBW: Add a dark mode toggle.` | `standard` (default) | The shorter v1.1 workflow for a bounded change. |
+| `RPBW+: Add subscription billing and failed-payment recovery.` | `enhanced` | The v1.2 workflow with clarification, baseline checks, requirement tracking, failure recovery and independent acceptance. |
+
+Both profiles keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs. Automatic profile selection is unavailable.
+
+**Upgrading from v1.2** — Calls without a profile now use Standard. Use `RPBW+` or send `"profile": "enhanced"` to keep the v1.2 behavior. Update the existing `rpbw` skill as well as installing `rpbw-plus`. The installer preserves old copies, which may still contain Enhanced instructions. See [skill updates](#optional-cursor-skills).
+
+Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow` with these arguments. Use the raw task without the chat shortcut.
+
+```json
+{
+  "prompt": "Add subscription billing and failed-payment recovery.",
+  "language": "TypeScript",
+  "project_root": "C:\\Projects\\MyApp",
+  "profile": "enhanced"
+}
+```
+
 ## Install and build
 
-Use Node.js 22 or newer and a version of Cursor with MCP support. Version 1.1 raises the minimum from Node 18. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
+Use Node.js 22 or newer and a version of Cursor with MCP support. For structured tool results, v1.3 uses `@modelcontextprotocol/sdk` 1.30.0 or later in the 1.x series and Zod 3.25.76 or later in the 3.x series. `npm ci` installs the tested versions. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
 
 From the repository root, run these commands in PowerShell.
 
@@ -47,18 +71,40 @@ Install the bundled skills for Cursor to recognize the `RPBW` shorthand, guide h
 .\scripts\install-skills.ps1
 ```
 
-The script copies each `SKILL.md` into its own folder under `~/.cursor/skills/`. Use `-Destination .cursor/skills` for a project-local installation. It preserves existing files, warns on differences and leaves `mcp.json` unchanged. To update a customized skill, compare it with the corresponding file in this repository before merging changes. You can also copy the three subfolders of `skills/` manually. Reload Cursor after installation.
+The script copies each missing `SKILL.md` into its own folder under `~/.cursor/skills/`. Use `-Destination .cursor/skills` for a project-local installation. It leaves `mcp.json` unchanged. You can also copy missing skill folders manually.
+
+**Updating existing skills** requires a manual merge. Rebuilding the server leaves installed skills unchanged. Rerun the installer with `-WhatIf` to see which files differ. It skips existing files even without `-WhatIf`. From the repository root, compare the installed files (`-`) with the bundled versions (`+`).
+
+```powershell
+$installed = Join-Path $HOME '.cursor/skills'
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review') {
+    $file = Join-Path $installed "$name/SKILL.md"
+    if (Test-Path -LiteralPath $file) {
+        git diff --no-index -- "$file" "skills/$name/SKILL.md"
+    }
+}
+```
+
+For project-local skills, set `$installed` to the project's `.cursor/skills` directory. Git exits with code 1 when files differ. Back up any customized files, merge the desired changes into each installed copy and review the diff again to verify your customizations survived. Reload Cursor after installation or updates.
 
 ## Choose a tool
 
 | Tool | Use it when | Inputs |
 | --- | --- | --- |
 | `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
-| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root` |
-| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root` |
+| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
+| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 
 Supply nonblank text for the request and language. Use the absolute path of the open project for `project_root`. The server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
+
+### Project rule selection
+
+Supply `target_paths` only when you know **every** file in scope, including new files. For example, use `"target_paths": ["src/export.ts", "tests/export.test.ts"]` for a change confined to those two files. Use a nonempty list of project-relative file paths. Either slash style works. Absolute paths, `..` segments and wildcards are invalid. If the scope is uncertain, omit the field to load rules without filtering.
+
+The server skips a rule only when simple `.mdc` front matter rules out every target. It recognizes a single-line `globs` value such as `globs: src/**/*.ts`, a comma-separated list or a list like `globs: ["src/**/*.ts", "tests/*.ts"]`. Paths start at the project root. A bare pattern can match a filename anywhere. Matching ignores case, allows one `*` per path segment and one whole `**` segment for zero or more directories.
+
+Root files, `alwaysApply: true` rules, plain Markdown and rules with missing, ambiguous or unsupported metadata stay in scope. Language and prompt keywords never exclude a rule. The loader reserves space for root and always-applied rules while keeping the original order. It truncates each file at 50,000 characters and counts truncation notices toward the 120,000-character total. Loader notes identify skipped files and reasons and warn if even mandatory rules cannot fit.
 
 ### Try the workflow
 
@@ -70,6 +116,8 @@ RPBW: Add CSV export to the reports page. Preserve active filters and test the e
 
 For broad stories, run `story_scope_review` first and choose a slice or keep the story whole. Choosing a scope grants no phase approval.
 
+Standard goes straight to the rewrite and Gate 0. Enhanced goes straight to the rewrite and Gate 0 when the request is clear. If Cursor cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. Cursor incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
+
 | When Cursor stops | What your next approval authorizes |
 | --- | --- |
 | Gate 0, after showing the rewrite | Read-only research |
@@ -77,6 +125,28 @@ For broad stories, run `story_scope_review` first and choose a slice or keep the
 | Gate 2, after saving the plan and resolving every open decision | Implementation, reviews and verification |
 
 Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct Cursor to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
+
+### Reading the Enhanced plan
+
+**Research context** records the starting revision, baseline commands, outcomes and existing failures. Cursor runs feasible read-only checks during research and marks each unrun check `not run` with a reason. Checks that write files wait until authorized after Gate 2, before implementation edits.
+
+**Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. Cursor updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
+
+### How Enhanced verifies the work
+
+After each task, Cursor runs the build and tests, then checks spec compliance and code quality in separate reviews. If the CSV filter test passed at baseline and now fails, Cursor reports the failure immediately, pauses dependent work and investigates a possible regression. A matching baseline failure remains an open issue. Missing tools or access can block verification.
+
+Cursor keeps tests intact, repairs only within scope and reruns affected checks and reviews before resuming. It asks you about scope changes or tradeoffs immediately. After two unsuccessful attempts to fix the same failure, it stops and shows you both attempts, outputs and impact.
+
+Before the PR summary, Cursor reruns every acceptance command. Once all pass, a fresh independent reviewer compares your original request and approved decisions with the diff, check results and each Acceptance criteria row. This catches requirements dropped from the plan. Missing or stale evidence and unresolved findings block completion. Fixes require fresh checks and another review.
+
+### Pause and resume
+
+The plan suggests where to split work. Sizing alone creates no file. Ask Cursor to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask Cursor to resume from the saved path.
+
+The checkpoint identifies the selected profile. Resume with that profile. Standard uses a short handoff. An Enhanced checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
+
+On resume, Cursor compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
 
 ### Generated artifacts
 
@@ -89,12 +159,34 @@ Cursor saves artifacts in the target project.
 | PR summary | `docs/pr/YYYY-MM-DD-<feature-slug>.md` |
 | Resume handoff, on request | `docs/handoffs/YYYY-MM-DD-<feature-slug>.md` |
 
+## MCP tool results
+
+Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
+
+On success, `content[0].text` contains the full prompt pack and `structuredContent` contains its metadata. Every payload includes `version`, `workflow` and `language`.
+
+| Tool | Version | Workflow | Additional fields |
+| --- | --- | --- | --- |
+| `rewrite_coding_prompt` | 3 | `prompt_rewrite_only` or `prompt_rewrite_run_gate` | None |
+| `rewrite_plan_build_workflow`, `rpbw` | 3 | `sub_agent_three_phase` | `hasProjectRules` |
+| `story_scope_review` | 1 | `story_scope_review` | `hasProjectRules`, original `story`, `skillName` set to `story-scope-review` |
+
+`hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
+
 ## Development
 
 - `npm test` compiles the server, runs the unit tests and connects an MCP client to the compiled server over stdio.
 - `npm run dev` runs `index.ts` with tsx.
 - `npm run build` followed by `npm start` runs the compiled server. A quiet terminal after the startup message is normal while it waits for an MCP client.
 - `npm pack` builds the distributable npm archive with the executable, skills and installation script.
+
+To compare the invoice CSV request and a small text change, build v1.1.0 and the candidate in separate checkouts. From the candidate repository root, substitute both absolute paths below, with v1.1.0 first.
+
+```powershell
+node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C:\projects\prompt-engineer-workflow\dist\index.js"
+```
+
+The script compares the original v1.1 server with the Enhanced profile. It checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
 
 ## License
 

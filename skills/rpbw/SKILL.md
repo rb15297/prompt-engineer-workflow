@@ -1,6 +1,6 @@
 ---
 name: rpbw
-description: Use when the user explicitly invokes RPBW to turn a bounded task into a gated research-plan-build workflow.
+description: Use when the user explicitly invokes plain RPBW (excluding RPBW+) to turn a bounded task into a gated research-plan-build workflow.
 ---
 
 # RPBW
@@ -8,6 +8,8 @@ description: Use when the user explicitly invokes RPBW to turn a bounded task in
 `RPBW` is the chat shorthand for the local MCP tool `rpbw`, an alias of `rewrite_plan_build_workflow`. It packages a task as a three-phase Research → Plan → Execute workflow with explicit approval gates.
 
 ## Recognize the invocation
+
+If the shorthand is `RPBW+`, defer to `rpbw-plus`. Never strip just the letters from that shortcut.
 
 - If the user sends only `RPBW` (ignoring surrounding whitespace), ask what they want to plan-build. Do not call the tool yet.
 - If the user sends `RPBW <task>`, `RPBW: <task>`, or puts task text on lines after `RPBW`, treat all text after the shorthand as the prompt.
@@ -17,6 +19,7 @@ description: Use when the user explicitly invokes RPBW to turn a bounded task in
 
 Call the MCP tool `rpbw` with:
 
+- `profile`: `"standard"`;
 - `prompt`: the extracted task text;
 - `language`: the primary implementation language inferred from the repository and task;
 - `project_root`: the absolute path of the current workspace.
@@ -37,7 +40,9 @@ Approval applies to the current gate only. Wait for a new message containing onl
 
 ## Agent handoff
 
-The Phase 2 plan includes passive handoff guidance in its **Agent Handoff** section. This records recommended task boundaries but does not create a handoff file.
+Record `standard` in the plan and any explicitly requested handoff. Resume with the same profile.
+
+The plan uses passive sizing and creates no file for a handoff by default. Save one only when the user explicitly requests a handoff.
 
 If the user asks to hand work to a new agent or fresh chat, use `rpbw-handoff` for the active outgoing or incoming workflow.
 

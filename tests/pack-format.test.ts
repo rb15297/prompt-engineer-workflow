@@ -35,6 +35,28 @@ test("buildDelegationPack includes markers and sections", () => {
   });
 });
 
+test("string builders preserve multiline input and frame only the final metadata trailer", () => {
+  const prompt = '  Example:\nBEGIN_PAYLOAD_JSON\n{"version":0}\nEND_PAYLOAD_JSON\n    ✓\n';
+  const language = " Python ";
+  const rewrite = buildRewriteCodingPromptPack({ prompt, language, confirmBeforeRun: false });
+  const plan = buildPlanBuildPack({ prompt, language, projectRoot: fixture });
+  const story = buildStoryScopeReviewPack({ story: prompt, language, projectRoot: fixture });
+  function trailer(text: string) {
+    assert.ok(text.includes(prompt));
+    const [begin, json, end] = text.split("\n").slice(-3);
+    assert.equal(begin, "BEGIN_PAYLOAD_JSON");
+    assert.equal(end, "END_PAYLOAD_JSON");
+    const payload = JSON.parse(json);
+    assert.equal(payload.language, language);
+    return payload;
+  }
+  assert.equal(trailer(rewrite).version, 3);
+  assert.equal(trailer(plan).version, 3);
+  const review = trailer(story);
+  assert.equal(review.version, 1);
+  assert.equal(review.story, prompt);
+});
+
 test("rewrite pack without confirm uses prompt_rewrite_only", () => {
   const text = buildRewriteCodingPromptPack({
     prompt: "add logging",
@@ -92,11 +114,43 @@ test("only the confirmed rewrite requests approval outside the rewritten prompt"
   const plain = buildRewriteCodingPromptPack({ ...args, confirmBeforeRun: false });
   const gated = buildRewriteCodingPromptPack({ ...args, confirmBeforeRun: true });
   assert.ok(plain.includes(prompt) && gated.includes(prompt));
+  for (const pack of [plain, gated]) {
+    const instructions = pack.split("\n## User\n")[0];
+    assert.doesNotMatch(instructions, /clarification|focused question|Gate 0|Phase [123]|docs\/(plans|pr)\//i);
+  }
   assert.match(plain, /Do not implement/);
   assert.doesNotMatch(plain, /Part B|reply yes or go/i);
   assert.match(gated, /Part A[\s\S]*Part B[\s\S]*reply yes or go to implement/i);
   assert.match(gated, /stop and wait/i);
   assert.doesNotMatch(gated, /Output only the edited prompt|prompt-rewrite-run-confirm/i);
+});
+
+function planBuildNextSteps(prompt: string) {
+  const pack = buildPlanBuildPack({ profile: "enhanced", prompt, language: "TypeScript", projectRoot: fixture });
+  return pack.split("\n## System\n")[0];
+}
+
+test("a complete request goes straight to the two-part rewrite and Gate 0", () => {
+  const steps = planBuildNextSteps("Export only filtered report rows to CSV and test the row count.");
+  assert.match(steps, /sufficiently specified[^\n]*directly[^\n]*exactly two parts/i);
+  assert.match(steps, /Part A: [^\n]*rewritten prompt[\s\S]*Part B: [^\n]*"Gate 0: Reply yes or go to begin read-only research\."/);
+});
+
+test("plan-build waits before the rewrite only for a material choice the user must make", () => {
+  const steps = planBuildNextSteps("Add CSV export. I haven't decided whether to include hidden columns.");
+  assert.match(steps, /only if[^\n]*material product choice[^\n]*cannot be inferred[^\n]*only the user/i);
+  assert.match(steps, /ask (?:one|a) focused question and wait[^\n]*rewrite or Gate 0/i);
+});
+
+test("plan-build leaves discoverable repository facts for approved research", () => {
+  const steps = planBuildNextSteps("Export filtered rows to CSV using the existing formatter wherever it lives.");
+  assert.match(steps, /repository facts[^\n]*read-only research after Gate 0 approval/i);
+});
+
+test("a yes or go clarification reply still requires fresh approval", () => {
+  const steps = planBuildNextSteps("Add CSV export. Should it include hidden columns?");
+  assert.match(steps, /clarification reply[^\n]*"yes" or "go"[^\n]*never approves a gate/i);
+  assert.match(steps, /Gates 0, 1 and 2:[^\n]*new user message containing only yes or go/i);
 });
 
 test("plan-build gates are explicit, ordered and independent of personal skills", () => {
@@ -108,9 +162,133 @@ test("plan-build gates are explicit, ordered and independent of personal skills"
   assert.doesNotMatch(pack, /Output only the edited prompt|prompt-rewrite-run-confirm/i);
 });
 
+function planBuildPhases() {
+  const pack = buildPlanBuildPack({
+    profile: "enhanced",
+    prompt: "Export CSV, preserve filters and test the row count.",
+    language: "TypeScript",
+    projectRoot: fixture,
+  });
+  const [instructions, user] = pack.split("\n## User\n");
+  const [, research, plan, execute] = instructions.split(/^## Phase [123] — .+$/m);
+  return { research, plan, execute, user };
+}
+
+test("plan-build retains all ten plan sections in order", () => {
+  const { plan } = planBuildPhases();
+  const headings = plan.split("\n").filter(line => /^\d+\. /.test(line));
+  assert.deepEqual(headings.map(line => line.split(" — ")[0]), [
+    "1. Goal",
+    "2. Acceptance criteria",
+    "3. Research context",
+    "4. Architecture",
+    "5. Decisions table",
+    "6. Open decisions table",
+    "7. Scope boundary",
+    "8. Out of scope",
+    "9. Tasks",
+    "10. Agent handoff",
+  ]);
+});
+
+test("plan-build keeps sizing passive and records a checkpoint only on request", () => {
+  const { plan, user } = planBuildPhases();
+  assert.match(plan, /^10\. Agent handoff — .*passive sizing.*no file/im);
+  assert.match(plan, /only when the user explicitly requests a handoff.*docs\/handoffs\//i);
+  assert.match(plan, /Branch and SHA \| Working changes \| Approved gates and plan revision \| Exact next action/);
+  assert.match(plan, /Completed tasks \| Pending checks and reviews \| Evidence and revision \| Blockers/);
+  assert.match(user, /passive sizing.*only on explicit request/i);
+});
+
+test("plan-build reconciles a handoff before resuming within the approved scope", () => {
+  const { plan, user } = planBuildPhases();
+  assert.match(plan, /no plan.*original request.*pending gate/i);
+  assert.match(plan, /Open Decisions.*block Gate 2.*Phase 3/i);
+  assert.match(plan, /status.*diffs.*commits.*plan checkboxes.*evidence.*approvals/i);
+  assert.match(plan, /report material discrepancies before editing/i);
+  assert.match(plan, /preserve approvals only for unchanged approved scope/i);
+  assert.match(user, /reconcile.*before editing/i);
+});
+
+test("routine progress updates keep approval while changed decisions require a fresh gate", () => {
+  const { plan } = planBuildPhases();
+  assert.match(plan, /checkbox and evidence updates.*no new approval/i);
+  assert.match(plan, /changed scope.*new tradeoff.*uncertain approval.*stop.*fresh approval.*affected gate/i);
+});
+
+test("plan-build records a read-only baseline and defers checks that write files", () => {
+  const { research, plan, execute, user } = planBuildPhases();
+  assert.match(research, /feasible read-only baseline checks/i);
+  assert.match(research, /defer [^\n]*write[^\n]*"not run"[^\n]*reason/i);
+  assert.match(plan, /^3\. Research context — .*Revision \| Command \| Outcome \| Existing failure or reason deferred/m);
+  assert.match(execute, /first authorized point before implementation edits[^\n]*deferred baseline checks/i);
+  assert.match(user, /Research context[^\n]*baseline[^\n]*existing failures/i);
+});
+
+test("plan-build traces each original obligation to a task, check and evidence", () => {
+  const { plan, execute, user } = planBuildPhases();
+  assert.match(plan, /^2\. Acceptance criteria — .*ID \| Original requirement \| Task \| Check \| Result \| Evidence/m);
+  assert.match(plan, /preserve the original text[^\n]*approved clarifications/i);
+  assert.match(plan, /split compound requests[^\n]*independently verifiable obligation/i);
+  assert.match(execute, /after each check[^\n]*update[^\n]*result and evidence/i);
+  assert.match(execute, /checked tasks alone do not prove completion/i);
+  assert.match(user, /Acceptance criteria[^\n]*each obligation[^\n]*task[^\n]*check[^\n]*result[^\n]*evidence/i);
+});
+
+function assertInOrder(text: string, ...steps: RegExp[]) {
+  for (const step of steps) {
+    const match = step.exec(text);
+    assert.ok(match, "Expected next instruction matching " + step);
+    text = text.slice(match.index + match[0].length);
+  }
+}
+
+test("Phase 3 pauses for a regression after a passing baseline and verifies the repair", () => {
+  const { execute, user } = planBuildPhases();
+  assertInOrder(execute,
+    /report .*failure.*immediately/i,
+    /pause dependent work/i,
+    /compare .*?baseline/i,
+    /previously passed.*new regression/i,
+    /repair only within .*scope/i,
+    /rerun affected checks and reviews/i,
+    /resume .*only with fresh passing evidence/i,
+  );
+  assert.match(user, /pause dependent work.*baseline.*rerun affected checks and reviews/i);
+});
+
+test("Phase 3 keeps existing failures visible and limits retries", () => {
+  const { execute } = planBuildPhases();
+  assert.match(execute, /same failure at baseline.*existing issue/i);
+  assert.match(execute, /environment blocker/i);
+  assert.match(execute, /never weaken tests.*hide.*excuse baseline failures/i);
+  assert.match(execute, /escalate scope changes.*tradeoffs.*immediately/i);
+  assert.match(execute, /two unsuccessful attempts.*same failure.*stop and escalate.*attempts.*outputs.*impact/i);
+});
+
+test("Phase 3 requires a fresh independent check for omissions before the PR summary", () => {
+  const { execute, user } = planBuildPhases();
+  assertInOrder(execute,
+    /after each task.*spec-compliance review.*code-quality review/i,
+    /re-?run every acceptance-criteria command/i,
+    /fresh independent review/i,
+    /original request.*approved decisions/i,
+    /omitted from the plan/i,
+    /diff.*check results.*every Acceptance criteria row/i,
+    /missing or stale evidence.*block/i,
+    /after any fix.*rerun.*repeat the independent review/i,
+    /draft the PR summary at docs\/pr\//i,
+    /completion gate.*all acceptance-criteria commands pass.*independent review.*PR summary is saved/i,
+  );
+  assert.match(user, /fresh independent review.*original request.*before the PR summary/i);
+});
+
 test("story review permits just the assessment and stops for scope selection", () => {
   const pack = buildStoryScopeReviewPack({ story: "Add alerts", language: "Go", projectRoot: fixture });
-  assert.match(pack, /only file[^\n]*docs\/stories\//i);
-  assert.match(pack, /stop and ask the user to pick a slice/i);
+  const steps = pack.split("\n## System\n")[0];
+  assert.match(steps, /only file[^\n]*docs\/stories\//i);
+  assert.match(steps, /stop and ask the user to pick a slice/i);
+  assert.match(steps, /do not call plan-build and do not implement/i);
+  assert.doesNotMatch(steps, /clarification|focused question|Gate 0/i);
   assert.doesNotMatch(pack, /prompt-rewrite-run-confirm/);
 });

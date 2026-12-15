@@ -2,11 +2,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { APPROVAL_RULE, gateInstructions } from "./workflows/shared.js";
+import { standard } from "./workflows/standard.js";
+import { enhanced } from "./workflows/enhanced.js";
 import fs from "node:fs";
 import path from "node:path";
 
 export const SERVER_NAME = "cursor-prompt-engineer-local";
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.3.0";
 export const MAX_RULE_FILE_CHARS = 50_000;
 export const MAX_RULE_TOTAL_CHARS = 120_000;
 
@@ -31,8 +34,81 @@ export function loadBundledSkill(
   return fs.readFileSync(skillPath, "utf8");
 }
 
+// Skip the rest of oversized files, even when looking ahead for mandatory rules.
+function readRulePrefix(file: string, buffer: Buffer): string {
+  const fd = fs.openSync(file, "r");
+  try {
+    let length = 0;
+    while (length < buffer.length) {
+      const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
+      if (!read) break;
+      length += read;
+    }
+    return buffer.toString("utf8", 0, length);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function unquote(value: string): string {
+  return (value[0] === '"' || value[0] === "'") && value.endsWith(value[0])
+    ? value.slice(1, -1)
+    : value;
+}
+
+// Recognize only simple, unambiguous Cursor front matter. Other rules stay in scope.
+function ruleScope(content: string): { mandatory?: boolean; globs?: string[] } {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const end = lines.indexOf("---", 1);
+  if (lines[0] !== "---" || end < 0) return {};
+  const header = lines.slice(1, end);
+  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#.*)?$/i.test(line.trimEnd()))) {
+    return { mandatory: true };
+  }
+
+  const fields = new Map<string, string>();
+  for (const line of header) {
+    if (!line.trim()) continue;
+    const field = /^(description|globs|alwaysApply):(?:[ \t](.*))?$/.exec(line);
+    if (!field || fields.has(field[1])) return {};
+    fields.set(field[1], (field[2] ?? "").trim());
+  }
+  if (fields.has("alwaysApply") && fields.get("alwaysApply") !== "false") return {};
+  if (!/^[\w .,()+/-]*$/.test(unquote(fields.get("description") ?? ""))) return {};
+  const raw = fields.get("globs");
+  if (!raw) return {};
+  const list = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
+  return { globs: list.split(",").map(item => unquote(item.trim())) };
+}
+
+// Match from both ends of a single **. Unsupported patterns cannot prove a mismatch.
+function couldMatch(glob: string, target: string[]): boolean {
+  const parts = glob.toLowerCase().split("/");
+  const recursive = parts.indexOf("**");
+  if (
+    !/^[\w.*\/-]+$/.test(glob) || !/[.*/]/.test(glob) ||
+    recursive !== parts.lastIndexOf("**") ||
+    parts.some(part => !part || part === "." || part === ".." ||
+      (part !== "**" && part.indexOf("*") !== part.lastIndexOf("*")))
+  ) return true;
+
+  // A bare pattern can apply to a basename anywhere in the project.
+  if (parts.length === 1) target = [target.at(-1)!];
+  const extra = target.length - parts.length;
+  if (recursive < 0 ? extra !== 0 : extra < -1) return false;
+  return parts.every((part, i) => {
+    if (part === "**") return true;
+    const name = target[recursive >= 0 && i > recursive ? i + extra : i];
+    const star = part.indexOf("*");
+    if (star < 0) return name === part;
+    return name.length >= part.length - 1 &&
+      name.startsWith(part.slice(0, star)) && name.endsWith(part.slice(star + 1));
+  });
+}
+
 export function loadProjectRulesSection(
   projectRoot: string,
+  targetPaths?: string[],
 ): ProjectRulesResult {
   if (!path.isAbsolute(projectRoot)) {
     throw new Error("project_root must be an absolute path");
@@ -45,6 +121,8 @@ export function loadProjectRulesSection(
     throw new Error(`Project root is not a directory: ${root}`);
   }
 
+  const targets = targetPathsSchema.parse(targetPaths)?.map(file =>
+    path.posix.normalize(file.replaceAll("\\", "/")).toLowerCase().split("/"));
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
     const absolutePath = path.resolve(root, relativePath);
@@ -57,7 +135,8 @@ export function loadProjectRulesSection(
     }
   }
 
-  const rulesRoot = path.join(root, ".cursor", "rules");
+  const cursorDir = path.join(root, ".cursor");
+  const rulesRoot = path.join(cursorDir, "rules");
   const nestedRules: string[] = [];
   function walkRules(directory: string): void {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -75,6 +154,8 @@ export function loadProjectRulesSection(
     }
   }
   if (
+    fs.existsSync(cursorDir) &&
+    !fs.lstatSync(cursorDir).isSymbolicLink() &&
     fs.existsSync(rulesRoot) &&
     !fs.lstatSync(rulesRoot).isSymbolicLink() &&
     fs.statSync(rulesRoot).isDirectory()
@@ -84,8 +165,15 @@ export function loadProjectRulesSection(
   candidates.push(...nestedRules.sort((a, b) => a.localeCompare(b)));
 
   const notes: string[] = [];
-  const sections: string[] = [];
-  let totalChars = 0;
+  if (!candidates.length) {
+    return { section: "", notes: [`No project rules found under ${root}`] };
+  }
+
+  // At most three UTF-8 bytes per UTF-16 code unit, plus one unit to detect truncation.
+  const buffer = Buffer.allocUnsafe(3 * (MAX_RULE_FILE_CHARS + 1));
+  const rules: { name: string; content: string; mandatory: boolean; truncated: boolean }[] = [];
+  let mandatoryChars = 0;
+  let optionalChars = 0;
   for (const relativePath of candidates) {
     const absolutePath = path.resolve(root, relativePath);
     if (
@@ -95,38 +183,67 @@ export function loadProjectRulesSection(
       throw new Error(`Project rule path escapes project root: ${relativePath}`);
     }
 
-    let content = fs.readFileSync(absolutePath, "utf8");
-    if (content.length > MAX_RULE_FILE_CHARS) {
+    const name = relativePath.split(path.sep).join("/");
+    let content = readRulePrefix(absolutePath, buffer);
+    const scope = name.endsWith(".mdc") ? ruleScope(content) : {};
+    const mandatory = name === ".cursorrules" || name === "AGENTS.md" || !!scope.mandatory;
+    if (targets && scope.globs && !scope.globs.some(glob => targets.some(t => couldMatch(glob, t)))) {
+      notes.push(`Skipped project rule ${name} because no glob matches any target path`);
+      continue;
+    }
+    const truncated = content.length > MAX_RULE_FILE_CHARS;
+    if (truncated) {
       content =
         content.slice(0, MAX_RULE_FILE_CHARS) +
         "\n\n[Truncated at 50,000 characters]";
-      notes.push(`Truncated project rule ${relativePath} to 50,000 characters`);
     }
-    if (totalChars + content.length > MAX_RULE_TOTAL_CHARS) {
-      notes.push(
-        `Stopped loading project rules at 120,000 characters before ${relativePath}`,
-      );
-      break;
+    // Bound each group during discovery. A later mandatory rule can shrink the optional budget.
+    if (mandatory) {
+      if (mandatoryChars + content.length > MAX_RULE_TOTAL_CHARS) {
+        notes.push(`Warning: mandatory project rule ${name} cannot fit within 120,000 characters`);
+        continue;
+      }
+      mandatoryChars += content.length;
+    } else {
+      optionalChars += content.length;
+      if (optionalChars > MAX_RULE_TOTAL_CHARS) {
+        notes.push(`Stopped loading project rules at 120,000 characters before ${name}`);
+        continue;
+      }
     }
-
-    const headerPath = relativePath.split(path.sep).join("/");
-    sections.push(`### ${headerPath}\n\n${content}\n`);
-    totalChars += content.length;
+    rules.push({ name, content, mandatory, truncated });
   }
 
-  if (sections.length === 0) {
-    notes.push(`No project rules found under ${root}`);
+  const sections: string[] = [];
+  let remaining = MAX_RULE_TOTAL_CHARS - mandatoryChars;
+  for (const { name, content, mandatory, truncated } of rules) {
+    if (!mandatory) {
+      remaining -= content.length;
+      if (remaining < 0) {
+        notes.push(`Stopped loading project rules at 120,000 characters before ${name}`);
+        continue;
+      }
+    }
+    if (truncated) {
+      notes.push(`Truncated project rule ${name} to 50,000 characters`);
+      if (mandatory) {
+        notes.push(`Warning: mandatory project rule ${name} exceeds 50,000 characters and is incomplete`);
+      }
+    }
+    sections.push(`### ${name}\n\n${content}\n`);
   }
 
   return { section: sections.join("\n"), notes };
 }
 
-export function buildDelegationPack(parts: {
+type DelegationPackParts = {
   nextSteps: string;
   system: string;
   user: string;
   payload: Record<string, unknown>;
-}): string {
+};
+
+export function buildDelegationPack(parts: DelegationPackParts): string {
   return `# Local Prompt Engineer — Cursor completes this
 
 > No external API is called. Cursor's chat model executes this pack in-thread.
@@ -148,71 +265,35 @@ ${JSON.stringify(parts.payload)}
 END_PAYLOAD_JSON`;
 }
 
-const APPROVAL_RULE = `Stop and wait for a new user message containing only yes or go (ignore case and surrounding whitespace). Approval applies to the current gate only. The original request, earlier approvals and silence do not count.`;
+// Preserve the previously exported v1.2 template for direct imports.
+export const THREE_PHASE_WORKFLOW_TEMPLATE = enhanced.phases;
 
-export const THREE_PHASE_WORKFLOW_TEMPLATE = `## Phase 1 — Research
+const profileSchema = z.enum(["standard", "enhanced"]);
+type Profile = z.infer<typeof profileSchema>;
 
-- The parent dispatches explore sub-agents for independent areas, in parallel when domains do not share state.
-- Sub-agents are read-only and return summaries of key files, patterns, constraints, and risks. They make no edits.
-- Each sub-agent identifies the best existing reference file for every layer touched, including its path and a 1–3 sentence description of the pattern to mirror.
-- The parent synthesizes the research summary in chat and copies it into the Phase 2 plan under Research Context, including reference implementations per layer, conventions, constraints and risks, and files that must not change.
-- Gate 1: Stop and wait for the user to reply yes or go before Phase 2.
-
-## Phase 2 — Plan
-
-The parent performs this phase without sub-agents. Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md, creating directories as needed and using today's date and a kebab-case feature slug.
-
-The plan must contain these sections in this order:
-
-1. Goal
-2. Acceptance criteria — exact build and test commands, non-regressions, and user-visible outcomes
-3. Research context — a durable copy of Phase 1, including a reference implementations table
-4. Architecture — include a Mermaid diagram
-5. Decisions table
-6. Open decisions table — Gate 2 remains blocked until this table is empty or every item is resolved
-7. Scope boundary
-8. Out of scope
-9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries
-10. Agent handoff — include sizing guidance and create a handoff only when the user requests one
-
-- Gate 2: After saving the plan, resolve all Open Decisions. Only when the table is empty or all items are marked resolved, ask the user to review the plan file and reply yes or go before Phase 3. Stop and wait.
-
-## Phase 3 — Execute
-
-- Dispatch a fresh sub-agent for each plan task. Pass the full task text and reference implementations inline; implementers must not read the plan file themselves.
-- Mirror the research references. Do not introduce new abstractions unless the Decisions section authorizes them; escalate unplanned tradeoffs.
-- Follow Context7-verified snippets embedded in the plan for third-party libraries.
-- Run the relevant build and tests after each task and report failures immediately.
-- After each task, dispatch a spec-compliance review sub-agent and then a code-quality review sub-agent; update the plan checkboxes.
-- Before drafting the PR summary, re-run every acceptance-criteria command. All commands must pass.
-- Draft the PR summary at docs/pr/YYYY-MM-DD-<feature-slug>.md using why-focused capability bullets rather than a file enumeration.
-- Phase 3 completion gate: Do not declare the work complete until all acceptance-criteria commands pass and the PR summary is saved.
-
-## Context7
-
-When Context7 is available, call resolve-library-id and then query-docs. Batch by library and use no more than 3 Context7 calls per batch. Phase 2 verifies library guidance before embedding snippets; Phase 3 follows those verified snippets. If Context7 is unavailable, document the gap in Open Decisions before Gate 2.
-
-## Memory rules
-
-Durable memory belongs in docs/plans, docs/pr, and docs/handoffs (resume only). Keep the parent context lean. Make no edits in Phase 1. Do not skip Phase 2 or the Phase 3 reviews.`;
-
-export function buildPlanBuildPack(args: {
+type PlanBuildArgs = {
+  profile?: Profile;
   prompt: string;
   language: string;
   projectRoot: string;
-}): string {
-  const rules = loadProjectRulesSection(args.projectRoot);
+  targetPaths?: string[];
+};
+
+export function buildPlanBuildPack(args: PlanBuildArgs): string {
+  return buildDelegationPack(buildPlanBuildParts(args));
+}
+
+function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
+  const useEnhanced = args.profile === "enhanced";
+  const workflow = useEnhanced ? enhanced : standard;
+  const rules = loadProjectRulesSection(args.projectRoot, useEnhanced ? args.targetPaths : undefined);
   const hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `Respond in exactly two parts, without a preamble or an enclosing code fence.
-Part A: Write the rewritten prompt with Phase 1, Phase 2, Phase 3, and Goal sections.
-Part B: After the prompt, ask exactly "Gate 0: Reply yes or go to begin read-only research."
-Do not start any phase yet. Gate 0 authorizes Phase 1 only.
-At Gates 0, 1 and 2: ${APPROVAL_RULE}`;
+  const nextSteps = `${workflow.introduction}\n${gateInstructions}`;
   const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
 
 For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
 
-${THREE_PHASE_WORKFLOW_TEMPLATE}
+${workflow.phases}
 
 Also:
 - Derive a short kebab-case feature slug from the task.
@@ -229,10 +310,7 @@ Rewrite it as an optimal self-contained three-phase plan-build prompt for Cursor
 The rewritten prompt must:
 - Preserve all original requirements, constraints, and success criteria.
 - Include every required Phase 2 section in order: Goal, Acceptance criteria, Research context, Architecture, Decisions, Open decisions, Scope boundary, Out of scope, Tasks, and Agent handoff.
-- Persist Phase 1 research into the plan, including reference implementations per layer, conventions, constraints, risks, and files that must not change.
-- Size agent handoffs appropriately and create a docs/handoffs/YYYY-MM-DD-<feature-slug>.md resume artifact only when the user requests a handoff.
-- Require Phase 3 implementers to mirror researched patterns and receive full task text plus reference implementations inline.
-- Verify every acceptance-criteria command before the PR summary.
+${workflow.requirements}
 - Write the PR summary to docs/pr/YYYY-MM-DD-<feature-slug>.md with why-focused capability bullets, not a file enumeration.
 - Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
@@ -250,7 +328,7 @@ ${rules.section}`;
       .join("\n")}`;
   }
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
@@ -260,14 +338,20 @@ ${rules.section}`;
       language: args.language,
       hasProjectRules,
     },
-  });
+  };
 }
 
-export function buildRewriteCodingPromptPack(args: {
+type RewriteArgs = {
   prompt: string;
   language: string;
   confirmBeforeRun: boolean;
-}): string {
+};
+
+export function buildRewriteCodingPromptPack(args: RewriteArgs): string {
+  return buildDelegationPack(buildRewriteParts(args));
+}
+
+function buildRewriteParts(args: RewriteArgs): DelegationPackParts {
   const workflow = args.confirmBeforeRun
     ? "prompt_rewrite_run_gate"
     : "prompt_rewrite_only";
@@ -292,21 +376,28 @@ ${args.prompt}
 
 Format this into an optimal self-contained coding prompt for Cursor AI. Programming language: ${args.language}.`;
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
     payload: { version: 3, workflow, language: args.language },
-  });
+  };
 }
 
-export function buildStoryScopeReviewPack(args: {
+type StoryScopeReviewArgs = {
   story: string;
   language: string;
   projectRoot: string;
-}): string {
+  targetPaths?: string[];
+};
+
+export function buildStoryScopeReviewPack(args: StoryScopeReviewArgs): string {
+  return buildDelegationPack(buildStoryScopeReviewParts(args));
+}
+
+function buildStoryScopeReviewParts(args: StoryScopeReviewArgs): DelegationPackParts {
   const skill = loadBundledSkill("story-scope-review");
-  const rules = loadProjectRulesSection(args.projectRoot);
+  const rules = loadProjectRulesSection(args.projectRoot, args.targetPaths);
   const hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `Announce that you are starting Story Scope Review.
 Inspect the project read-only. The only file you may write is the assessment at docs/stories/YYYY-MM-DD-<story-slug>.md.
@@ -339,7 +430,7 @@ ${rules.section}`;
       .join("\n")}`;
   }
 
-  return buildDelegationPack({
+  return {
     nextSteps,
     system,
     user,
@@ -351,11 +442,15 @@ ${rules.section}`;
       skillName: "story-scope-review",
       hasProjectRules,
     },
-  });
+  };
 }
 
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
+}
+
+function packResult(parts: DelegationPackParts) {
+  return { ...toolOk(buildDelegationPack(parts)), structuredContent: parts.payload };
 }
 
 export function toolError(message: string) {
@@ -374,6 +469,14 @@ const codingTaskSchema = {
 const projectRootSchema = z.string()
   .refine(path.isAbsolute, "project_root must be an absolute path")
   .describe("Absolute path to the open workspace folder");
+const projectRelativePath = nonBlank.refine(value => {
+  const parts = value.replaceAll("\\", "/").split("/");
+  return value === value.trim() && !/[:*?\0\r\n]/.test(value) &&
+    !!parts[0] && !!parts.at(-1) && parts.at(-1) !== "." && !parts.includes("..");
+}, "Use a project-relative file path without wildcards or traversal");
+const targetPathsSchema = z.array(projectRelativePath).nonempty().optional()
+  .describe("Complete set of project-relative target files. Omit if any targets are uncertain.");
+const projectSchema = { project_root: projectRootSchema, target_paths: targetPathsSchema };
 
 export function createServer(): McpServer {
   const server = new McpServer({
@@ -394,15 +497,20 @@ export function createServer(): McpServer {
           .optional()
           .describe("If true, include a yes/go run gate after the rewrite"),
       },
+      outputSchema: {
+        version: z.literal(3),
+        workflow: z.enum(["prompt_rewrite_only", "prompt_rewrite_run_gate"]),
+        language: z.string(),
+      },
     },
     async (args) => {
       try {
-        const text = buildRewriteCodingPromptPack({
+        const parts = buildRewriteParts({
           prompt: args.prompt,
           language: args.language,
           confirmBeforeRun: args.confirm_before_run ?? false,
         });
-        return toolOk(text);
+        return packResult(parts);
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
@@ -413,22 +521,35 @@ export function createServer(): McpServer {
     prompt: string;
     language: string;
     project_root: string;
+    profile?: Profile;
+    target_paths?: string[];
   }) => {
     try {
-      const text = buildPlanBuildPack({
+      const parts = buildPlanBuildParts({
+        profile: args.profile,
         prompt: args.prompt,
         language: args.language,
         projectRoot: args.project_root,
+        targetPaths: args.target_paths,
       });
-      return toolOk(text);
+      return packResult(parts);
     } catch (err) {
       return toolError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const planBuildSchema = {
+    profile: profileSchema.default("standard").describe(
+      "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering.",
+    ),
     ...codingTaskSchema,
-    project_root: projectRootSchema,
+    ...projectSchema,
+  };
+  const planBuildOutputSchema = {
+    version: z.literal(3),
+    workflow: z.literal("sub_agent_three_phase"),
+    language: z.string(),
+    hasProjectRules: z.boolean(),
   };
 
   server.registerTool(
@@ -438,6 +559,7 @@ export function createServer(): McpServer {
       description:
         "Rewrite into a Research → Plan → Execute sub-agent workflow with human gates. Loads project Cursor rules from project_root.",
       inputSchema: planBuildSchema,
+      outputSchema: planBuildOutputSchema,
     },
     planBuildHandler,
   );
@@ -447,8 +569,9 @@ export function createServer(): McpServer {
     {
       title: "RPBW",
       description:
-        "Shorthand alias for rewrite_plan_build_workflow. Users can type RPBW in chat as a shortcut.",
+        "Alias of rewrite_plan_build_workflow. Use standard for RPBW and enhanced for RPBW+. Strip the shortcut from the prompt.",
       inputSchema: planBuildSchema,
+      outputSchema: planBuildOutputSchema,
     },
     planBuildHandler,
   );
@@ -462,17 +585,26 @@ export function createServer(): McpServer {
       inputSchema: {
         story: nonBlank.describe("Raw user story"),
         language: codingTaskSchema.language,
-        project_root: projectRootSchema,
+        ...projectSchema,
+      },
+      outputSchema: {
+        version: z.literal(1),
+        workflow: z.literal("story_scope_review"),
+        language: z.string(),
+        story: z.string(),
+        skillName: z.literal("story-scope-review"),
+        hasProjectRules: z.boolean(),
       },
     },
     async (args) => {
       try {
-        const text = buildStoryScopeReviewPack({
+        const parts = buildStoryScopeReviewParts({
           story: args.story,
           language: args.language,
           projectRoot: args.project_root,
+          targetPaths: args.target_paths,
         });
-        return toolOk(text);
+        return packResult(parts);
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
