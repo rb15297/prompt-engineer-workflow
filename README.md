@@ -221,7 +221,7 @@ These checks measure MCP output only. For an optional Cursor trial, record the m
 
 ## Planning v2.0
 
-See the [proposed roadmap](docs/roadmap/v2.0-adaptive-workflows.md) for the scope and acceptance criteria. The [handoff](docs/handoffs/2026-12-15-v2.0-adaptive-workflows.md) includes the starting revision, verification steps and a prompt for a new chat.
+See the [proposed roadmap](docs/roadmap/v2.0-adaptive-workflows.md) for the scope and acceptance criteria. Slice 1 is complete. See the [comparison results](docs/pr/2026-12-15-repeatable-workflow-comparison.md) and [start slice 2 in a fresh chat](docs/handoffs/2026-12-15-v2.0-profile-selection.md).
 
 ## License
 
