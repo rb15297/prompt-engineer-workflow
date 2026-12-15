@@ -126,7 +126,7 @@ test("only the confirmed rewrite requests approval outside the rewritten prompt"
 });
 
 function planBuildNextSteps(prompt: string) {
-  const pack = buildPlanBuildPack({ prompt, language: "TypeScript", projectRoot: fixture });
+  const pack = buildPlanBuildPack({ profile: "enhanced", prompt, language: "TypeScript", projectRoot: fixture });
   return pack.split("\n## System\n")[0];
 }
 
@@ -164,6 +164,7 @@ test("plan-build gates are explicit, ordered and independent of personal skills"
 
 function planBuildPhases() {
   const pack = buildPlanBuildPack({
+    profile: "enhanced",
     prompt: "Export CSV, preserve filters and test the row count.",
     language: "TypeScript",
     projectRoot: fixture,

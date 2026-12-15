@@ -2,9 +2,33 @@
 
 A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for Cursor. It packages coding requests, project rules and workflow instructions into prompts. Cursor's chat model performs the work in the current conversation. The server uses stdio and makes no external LLM calls.
 
+## Choose a workflow
+
+Use one local installation and one MCP configuration. Both shortcuts invoke the same `rpbw` tool. The bundled Cursor skills remove the shortcut and select a profile for that call.
+
+| Shortcut | Profile | Best fit |
+| --- | --- | --- |
+| `RPBW: Add a dark mode toggle.` | `standard` (default) | The shorter v1.1 workflow for a bounded change. |
+| `RPBW+: Add subscription billing and failed-payment recovery.` | `enhanced` | The v1.2 workflow with clarification, baseline checks, requirement tracking, failure recovery and independent acceptance. |
+
+Both profiles keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs. Automatic profile selection is unavailable.
+
+**Upgrading from v1.2** — Calls without a profile now use Standard. Use `RPBW+` or send `"profile": "enhanced"` to keep the v1.2 behavior. Update the existing `rpbw` skill as well as installing `rpbw-plus`. The installer preserves old copies, which may still contain Enhanced instructions. See [skill updates](#optional-cursor-skills).
+
+Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow` with these arguments. Use the raw task without the chat shortcut.
+
+```json
+{
+  "prompt": "Add subscription billing and failed-payment recovery.",
+  "language": "TypeScript",
+  "project_root": "C:\\Projects\\MyApp",
+  "profile": "enhanced"
+}
+```
+
 ## Install and build
 
-Use Node.js 22 or newer and a version of Cursor with MCP support. For structured tool results, v1.2 uses `@modelcontextprotocol/sdk` 1.30.0 or later in the 1.x series and Zod 3.25.76 or later in the 3.x series. `npm ci` installs the tested versions. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
+Use Node.js 22 or newer and a version of Cursor with MCP support. For structured tool results, v1.3 uses `@modelcontextprotocol/sdk` 1.30.0 or later in the 1.x series and Zod 3.25.76 or later in the 3.x series. `npm ci` installs the tested versions. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
 
 From the repository root, run these commands in PowerShell.
 
@@ -53,7 +77,7 @@ The script copies each missing `SKILL.md` into its own folder under `~/.cursor/s
 
 ```powershell
 $installed = Join-Path $HOME '.cursor/skills'
-foreach ($name in 'rpbw', 'rpbw-handoff', 'story-scope-review') {
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review') {
     $file = Join-Path $installed "$name/SKILL.md"
     if (Test-Path -LiteralPath $file) {
         git diff --no-index -- "$file" "skills/$name/SKILL.md"
@@ -92,7 +116,7 @@ RPBW: Add CSV export to the reports page. Preserve active filters and test the e
 
 For broad stories, run `story_scope_review` first and choose a slice or keep the story whole. Choosing a scope grants no phase approval.
 
-RPBW goes straight to the rewrite and Gate 0 when the request is clear. If Cursor cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. Cursor incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
+Standard goes straight to the rewrite and Gate 0. Enhanced goes straight to the rewrite and Gate 0 when the request is clear. If Cursor cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. Cursor incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
 
 | When Cursor stops | What your next approval authorizes |
 | --- | --- |
@@ -102,13 +126,13 @@ RPBW goes straight to the rewrite and Gate 0 when the request is clear. If Curso
 
 Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct Cursor to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
 
-### Reading the plan
+### Reading the Enhanced plan
 
 **Research context** records the starting revision, baseline commands, outcomes and existing failures. Cursor runs feasible read-only checks during research and marks each unrun check `not run` with a reason. Checks that write files wait until authorized after Gate 2, before implementation edits.
 
 **Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. Cursor updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
 
-### How Cursor verifies the work
+### How Enhanced verifies the work
 
 After each task, Cursor runs the build and tests, then checks spec compliance and code quality in separate reviews. If the CSV filter test passed at baseline and now fails, Cursor reports the failure immediately, pauses dependent work and investigates a possible regression. A matching baseline failure remains an open issue. Missing tools or access can block verification.
 
@@ -120,7 +144,7 @@ Before the PR summary, Cursor reruns every acceptance command. Once all pass, a 
 
 The plan suggests where to split work. Sizing alone creates no file. Ask Cursor to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask Cursor to resume from the saved path.
 
-The checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
+The checkpoint identifies the selected profile. Resume with that profile. Standard uses a short handoff. An Enhanced checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
 
 On resume, Cursor compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
 
@@ -162,7 +186,7 @@ To compare the invoice CSV request and a small text change, build v1.1.0 and the
 node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C:\projects\prompt-engineer-workflow\dist\index.js"
 ```
 
-The script checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
+The script compares the original v1.1 server with the Enhanced profile. It checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
 
 ## License
 

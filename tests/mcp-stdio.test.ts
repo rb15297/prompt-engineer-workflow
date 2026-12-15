@@ -84,7 +84,7 @@ test("manifest, lockfile and compiled server agree on the release version", asyn
   const client = await startServer(t);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
-  assert.equal(pkg.version, "1.2.0");
+  assert.equal(pkg.version, "1.3.0");
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[""].version, pkg.version);
   assert.deepEqual(client.getServerVersion(), { name: pkg.name, version: pkg.version });
@@ -141,6 +141,11 @@ test("only rule-aware tools accept target_paths and report whether rules were em
     const args = name === "story_scope_review"
       ? { story: prompt, language, project_root }
       : { prompt, language, ...(acceptsPaths && { project_root }) };
+    if (name === "rpbw" || name === "rewrite_plan_build_workflow") {
+      const standard = await call(client, name, { ...args, target_paths: ["src/app.ts"] });
+      assert.ok(standard.text.includes(rule));
+      Object.assign(args, { profile: "enhanced" });
+    }
     const all = await call(client, name, args);
     assert.ok(all.text.includes(prompt));
     assert.equal(all.payload.language, language);
@@ -201,4 +206,27 @@ test("a symlinked npm executable answers initialization", {
   fs.symlinkSync(entry, bin);
   const client = await startServer(t, bin);
   assert.equal((await client.listTools()).tools.length, 4);
+});
+
+test("both names default to Standard and select profiles independently per call", async t => {
+  const client = await startServer(t);
+  const { tools } = await client.listTools();
+  const names = ["rpbw", "rewrite_plan_build_workflow"];
+  const standard = await call(client, "rpbw", plan);
+  assert.doesNotMatch(standard.text, /focused question|baseline checks|independent reviewer/);
+  const enhanced = await call(client, "rpbw", { ...plan, profile: "enhanced" });
+  assert.match(enhanced.text, /focused question/);
+  assert.match(enhanced.text, /independent reviewer/);
+  for (const { name, inputSchema } of tools) {
+    assert.equal(Object.hasOwn(inputSchema.properties!, "profile"), names.includes(name));
+  }
+  for (const name of names) {
+    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
+    assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
+    for (const profile of ["auto", "", null, true]) {
+      const result = await client.callTool({ name, arguments: { ...plan, profile } });
+      assert.equal(result.isError, true);
+    }
+    assert.deepEqual(await call(client, name, plan), standard);
+  }
 });

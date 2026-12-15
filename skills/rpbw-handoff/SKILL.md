@@ -11,6 +11,12 @@ The plan's **Agent handoff** section provides passive sizing only. Recommend bou
 
 Save a checkpoint only when the user explicitly requests a handoff. A transfer to another agent or fresh chat grants no gate approval.
 
+## Preserve the profile
+
+Record the selected profile and resume with it. A change of profile requires a fresh workflow and approvals. For an older handoff, use the approved plan or original invocation to determine which workflow was used. Ask if uncertain.
+
+For `standard`, use a short note with plan, branch, working changes, gate state, checks, task reviews, blockers and next action. Verify these against the checkout on resume. Keep both task reviews and the final command rerun. The additional evidence tables and independent final review below apply only to `enhanced`.
+
 ## Outgoing handoff
 
 1. Pause the current phase at the safest available boundary. Leave unfinished work visible. Do not start another task or advance a gate.
@@ -24,7 +30,7 @@ Use this format. Tie each command and result to the tested revision, including r
 ```markdown
 # RPBW Handoff — <feature>
 
-<Phase and pending gate, original request and clarifications, plan path or no plan>
+<Profile, phase and pending gate, original request and clarifications, plan path or no plan>
 <Findings, scope constraints, reference implementations and protected files>
 
 | Branch and SHA | Working changes | Approved gates and plan revision | Exact next action |
@@ -47,5 +53,5 @@ Use this format. Tie each command and result to the tested revision, including r
 
 - With no plan, continue the last authorized step or present the pending gate. Wait for Gate 1 approval before planning.
 - Unresolved Open Decisions block Gate 2 and Phase 3. Resolve every item before offering Gate 2. Wait for a new user message containing only `yes` or `go` at Gate 2 before execution. Ignore case and surrounding whitespace.
-- For an unchanged approved plan, preserve verified approvals and resume the exact next action. Routine checkbox and evidence updates need no new approval. Follow the task's reference implementations, run verification and obtain spec-compliance then code-quality reviews before checking off the task. Keep evidence current and retain the independent final review.
+- For an unchanged approved plan, preserve verified approvals and resume the exact next action. Routine checkbox and evidence updates need no new approval. Follow the task's reference implementations, run verification and obtain spec-compliance then code-quality reviews before checking off the task. Keep evidence current and retain the independent final review for Enhanced.
 - For changed scope, a new tradeoff or uncertain approval, stop and escalate. Obtain fresh approval at the affected gate before proceeding. A handoff cannot authorize new scope or skipped reviews.

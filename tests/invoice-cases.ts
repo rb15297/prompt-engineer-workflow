@@ -88,7 +88,7 @@ export async function captureInvoice(entry: string, version: "v1.1" | "candidate
 
   async function run(prompt: string) {
     const task = { prompt, language };
-    const plan = { ...task, project_root };
+    const plan = { ...task, project_root, ...(version === "candidate" && { profile: "enhanced" }) };
     const workflow = await call("rpbw", plan, "sub_agent_three_phase");
     const alias = await call("rewrite_plan_build_workflow", plan, "sub_agent_three_phase");
     assert.deepEqual(alias.result, workflow.result);
