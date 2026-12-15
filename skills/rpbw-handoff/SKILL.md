@@ -13,7 +13,13 @@ Save a checkpoint only when the user explicitly requests a handoff. A transfer t
 
 ## Preserve the profile
 
-Record the selected profile and resume with it. A change of profile requires a fresh workflow and approvals. For an older handoff, use the approved plan or original invocation to determine which workflow was used. Ask if uncertain.
+Record only the final profile (`standard` or `enhanced`) in the plan and requested checkpoint. Resume with that profile without reclassification. Never rerun Auto on resume. Changing profile after approval requires a fresh workflow and approvals. For older handoffs, consult the approved plan or an unambiguous explicit invocation. Ask if uncertain.
+
+For every Auto handoff before Gate 0 approval, even with a resolved profile, preserve the original `prompt`, `language`, `project_root`, any complete `target_paths` and separate clarifications for a possible reissue.
+
+If Auto is unresolved, record `profile pending`, the exact question, `no plan` and no approval. Resume by asking only the pending question and wait. A reply of `yes` or `go` leaves the profile pending.
+
+For an explicit choice or override before Gate 0 approval, follow `rpbw` to reissue with the chosen profile, regenerate rules and present a new rewrite and Gate 0. Selection, clarification and override grant no approval.
 
 For `standard`, use a short note with plan, branch, working changes, gate state, checks, task reviews, blockers and next action. Verify these against the checkout on resume. Keep both task reviews and the final command rerun. The additional evidence tables and independent final review below apply only to `enhanced`.
 
@@ -44,7 +50,7 @@ Use this format. Tie each command and result to the tested revision, including r
 
 ## Incoming handoff
 
-1. Read the checkpoint and the referenced plan if present. If Gate 0 is pending, return to the clarification or rewrite and gate before repository research.
+1. Read the checkpoint and the referenced plan if present. If the profile or Gate 0 is pending, return to the question or rewrite and gate. Stop before any repository checks until Gate 0 is approved.
 2. Compare the recorded branch and SHA with `git status --short --branch` and `git rev-parse HEAD`. Inspect staged and unstaged diffs, untracked files and recent commits. Reconcile plan checkboxes, check and review evidence, gate approvals and the proposed next action against the current work and approved plan revision.
 3. A different branch or SHA, unrecorded changes, conflicting approvals or stale results can invalidate the next action. Preserve all uncommitted work. Report material discrepancies before editing and resolve them with the user. Rerun stale or missing checks and reviews when authorized. Never infer approval or completion from a checkbox.
 4. Resume at the verified boundary under the rules below. Do not restart research or rewrite a valid plan merely because the chat changed.
