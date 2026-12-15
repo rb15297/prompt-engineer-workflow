@@ -47,6 +47,9 @@ async function call(client: Client, name: string, args: Record<string, unknown>)
 test("all four tools advertise required payload fields and matching alias schemas", async (t) => {
   const client = await startServer(t);
   const { tools } = await client.listTools();
+  for (const tool of tools) {
+    assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
+  }
   const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
   const language = { type: "string" };
   const hasProjectRules = { type: "boolean" };
@@ -101,6 +104,7 @@ test("compiled server serves all four tools", async (t) => {
 
   const workflow = await call(client, "rewrite_plan_build_workflow", plan);
   assert.deepEqual(await call(client, "rpbw", plan), workflow);
+  assert.deepEqual(await call(client, "rpbw", { ...plan, unknown: "ignored" }), workflow);
   assert.match(workflow.text, /root-cursorrules/);
   assert.deepEqual(workflow.payload, {
     version: 3, workflow: "sub_agent_three_phase", language: task.language, hasProjectRules: true,

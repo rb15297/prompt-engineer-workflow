@@ -54,7 +54,11 @@ test("reports contract drift independently of full text equality", () => {
     record.text = record.text.replace("current sort order", "reverse sort order");
   });
   detects("rules.body.AGENTS.md", rs => { rs[0].text = rs[0].text.replace("No new dependencies.", ""); });
-  detects("payload", rs => { rs[0].text = rs[0].text.replace(/\{[^\n]+\}\nEND_PAYLOAD_JSON$/, "?\nEND_PAYLOAD_JSON"); });
+  detects("payload", rs => {
+    const lines = rs[0].text.split("\n");
+    lines[lines.length - 2] = "?";
+    rs[0].text = lines.join("\n");
+  });
   detects("structuredContent", rs => { rs[0].structuredContent = {}; });
   detects("alias.text", rs => { rs[1].text = " " + rs[1].text; });
   detects("comparison.text", rs => { for (const r of rs) r.text = " " + r.text; });

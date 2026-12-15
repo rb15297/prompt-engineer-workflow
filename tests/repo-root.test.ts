@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getRepoRoot, loadBundledSkill } from "../index.ts";
@@ -26,6 +28,22 @@ test("loadBundledSkill throws reinstall guidance when missing", () => {
     () => loadBundledSkill("does-not-exist-xyz", repoRoot),
     /reinstall or rebuild/i,
   );
+});
+
+test("bundled skills must be single directory names inside the package", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundled-skills-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const skills = path.join(root, "skills");
+  fs.mkdirSync(skills);
+  fs.writeFileSync(path.join(root, "SKILL.md"), "outside the skills directory");
+  for (const name of ["", ".", "..", "../other", "nested/skill", "nested\\skill"]) {
+    assert.throws(() => loadBundledSkill(name, root), /Invalid bundled skill name/);
+  }
+  const outside = path.join(root, "other");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "SKILL.md"), "not bundled");
+  fs.symlinkSync(outside, path.join(skills, "linked"), "junction");
+  assert.throws(() => loadBundledSkill("linked", root), /without symbolic links/);
 });
 
 test("bundled RPBW instructions reserve Auto for the literal opt-in", () => {

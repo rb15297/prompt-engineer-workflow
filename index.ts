@@ -26,19 +26,41 @@ export function loadBundledSkill(
   skillName: string,
   repoRoot: string = getRepoRoot(),
 ): string {
-  const skillPath = path.join(repoRoot, "skills", skillName, "SKILL.md");
+  if (!/^[a-zA-Z0-9_-]+$/.test(skillName)) {
+    throw new Error("Invalid bundled skill name");
+  }
+  const skillPath = path.join(fs.realpathSync(repoRoot), "skills", skillName, "SKILL.md");
   if (!fs.existsSync(skillPath)) {
     throw new Error(
       `Bundled skill not found at ${skillPath}. Reinstall or rebuild this MCP server package so skills/ is present.`,
     );
   }
-  return fs.readFileSync(skillPath, "utf8");
+  return readLocalFile(skillPath, fd => fs.readFileSync(fd, "utf8"));
+}
+
+// Callers anchor paths at a canonical root. Reject redirected paths and
+// verify that the opened descriptor still refers to the checked regular file.
+function readLocalFile(file: string, read: (fd: number) => string): string {
+  const expected = fs.lstatSync(file, { bigint: true });
+  if (!expected.isFile() || path.relative(file, fs.realpathSync(file)) !== "") {
+    throw new Error("Expected a regular file without symbolic links");
+  }
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+  const fd = fs.openSync(file, flags);
+  try {
+    const actual = fs.fstatSync(fd, { bigint: true });
+    if (!actual.isFile() || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+      throw new Error("File changed while opening it");
+    }
+    return read(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 // Skip the rest of oversized files, even when looking ahead for mandatory rules.
 function readRulePrefix(file: string, buffer: Buffer): string {
-  const fd = fs.openSync(file, "r");
-  try {
+  return readLocalFile(file, fd => {
     let length = 0;
     while (length < buffer.length) {
       const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
@@ -46,9 +68,7 @@ function readRulePrefix(file: string, buffer: Buffer): string {
       length += read;
     }
     return buffer.toString("utf8", 0, length);
-  } finally {
-    fs.closeSync(fd);
-  }
+  });
 }
 
 function unquote(value: string): string {
@@ -63,16 +83,16 @@ function ruleScope(content: string): { mandatory?: boolean; globs?: string[] } {
   const end = lines.indexOf("---", 1);
   if (lines[0] !== "---" || end < 0) return {};
   const header = lines.slice(1, end);
-  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#.*)?$/i.test(line.trimEnd()))) {
+  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#|$)/i.test(line.trimEnd()))) {
     return { mandatory: true };
   }
 
   const fields = new Map<string, string>();
   for (const line of header) {
     if (!line.trim()) continue;
-    const field = /^(description|globs|alwaysApply):(?:[ \t](.*))?$/.exec(line);
+    const field = /^(description|globs|alwaysApply):(?=[ \t]|$)(.*)$/.exec(line);
     if (!field || fields.has(field[1])) return {};
-    fields.set(field[1], (field[2] ?? "").trim());
+    fields.set(field[1], field[2].trim());
   }
   if (fields.has("alwaysApply") && fields.get("alwaysApply") !== "false") return {};
   if (!/^[\w .,()+/-]*$/.test(unquote(fields.get("description") ?? ""))) return {};
@@ -130,11 +150,12 @@ export function loadProjectRulesSection(
 }
 
 function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesResult {
+  const realRoot = fs.realpathSync(root);
   const targets = targetPaths?.map(file =>
     path.posix.normalize(file.replaceAll("\\", "/")).toLowerCase().split("/"));
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
-    const absolutePath = path.resolve(root, relativePath);
+    const absolutePath = path.resolve(realRoot, relativePath);
     if (
       fs.existsSync(absolutePath) &&
       !fs.lstatSync(absolutePath).isSymbolicLink() &&
@@ -144,7 +165,7 @@ function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesRes
     }
   }
 
-  const cursorDir = path.join(root, ".cursor");
+  const cursorDir = path.join(realRoot, ".cursor");
   const rulesRoot = path.join(cursorDir, "rules");
   const nestedRules: string[] = [];
   function walkRules(directory: string): void {
@@ -158,7 +179,7 @@ function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesRes
         entry.isFile() &&
         (entry.name.endsWith(".md") || entry.name.endsWith(".mdc"))
       ) {
-        nestedRules.push(path.relative(root, absolutePath));
+        nestedRules.push(path.relative(realRoot, absolutePath));
       }
     }
   }
@@ -184,11 +205,9 @@ function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesRes
   let mandatoryChars = 0;
   let optionalChars = 0;
   for (const relativePath of candidates) {
-    const absolutePath = path.resolve(root, relativePath);
-    if (
-      absolutePath !== root &&
-      !absolutePath.startsWith(root + path.sep)
-    ) {
+    const absolutePath = path.resolve(realRoot, relativePath);
+    const relative = path.relative(realRoot, absolutePath);
+    if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
       throw new Error(`Project rule path escapes project root: ${relativePath}`);
     }
 
@@ -507,6 +526,12 @@ const targetPathsSchema = z.array(projectRelativePath).nonempty().optional()
   .describe("Complete set of project-relative target files. Omit if any targets are uncertain.");
 const projectSchema = { project_root: projectRootSchema, target_paths: targetPathsSchema };
 
+// Zod 4 omits additionalProperties in input mode. Preserve the advertised
+// contract and keep stripping unknown arguments before invoking the handler.
+function toolInput<T extends z.ZodRawShape>(shape: T) {
+  return z.object(shape).meta({ additionalProperties: false });
+}
+
 export function createServer(): McpServer {
   const server = new McpServer({
     name: SERVER_NAME,
@@ -519,13 +544,13 @@ export function createServer(): McpServer {
       title: "Rewrite Coding Prompt",
       description:
         "Rewrite a raw coding request into a clearer actionable prompt. No three-phase workflow. Optional confirm-before-run gate.",
-      inputSchema: {
+      inputSchema: toolInput({
         ...codingTaskSchema,
         confirm_before_run: z
           .boolean()
           .optional()
           .describe("If true, include a yes/go run gate after the rewrite"),
-      },
+      }),
       outputSchema: {
         version: z.literal(3),
         workflow: z.enum(["prompt_rewrite_only", "prompt_rewrite_run_gate"]),
@@ -567,13 +592,13 @@ export function createServer(): McpServer {
     }
   };
 
-  const planBuildSchema = {
+  const planBuildSchema = toolInput({
     profile: profileSchema.default("standard").describe(
       "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering. Auto selects a profile from the request or asks you to choose.",
     ),
     ...codingTaskSchema,
     ...projectSchema,
-  };
+  });
   const planBuildOutputSchema = {
     version: z.literal(3),
     workflow: z.literal("sub_agent_three_phase"),
@@ -611,11 +636,11 @@ export function createServer(): McpServer {
       title: "Story Scope Review",
       description:
         "Assess whether to split a story. Cursor saves only the assessment under docs/stories/ and waits for scope selection.",
-      inputSchema: {
+      inputSchema: toolInput({
         story: nonBlank.describe("Raw user story"),
         language: codingTaskSchema.language,
         ...projectSchema,
-      },
+      }),
       outputSchema: {
         version: z.literal(1),
         workflow: z.literal("story_scope_review"),

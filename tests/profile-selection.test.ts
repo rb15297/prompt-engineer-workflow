@@ -19,6 +19,7 @@ test("only a bounded text edit selects Standard, even with assertion maintenance
     "Change only the heading from Help to Support.",
     "  RENAME the label from 'Hello' to 'Bienvenue'.\nRun npm test. ",
     "Update the page title. Preserve the body.",
+    "Change only the button label to Continue.",
     "Edit only the button label from “Migrate the API and worker together.” to “Go”.",
   ]) {
     assert.deepEqual(selectProfile(prompt), {
@@ -43,7 +44,7 @@ test("coordination or explicit multi-system scope accompanies a migration", () =
 test("incomplete, mixed, uncertain, quoted, negated and unsupported instructions ask", () => {
   for (const prompt of [
     invoice, "Improve invoice export.", "Rename a heading and migrate two services.",
-    "Rename the heading.", "Change only this.", "Heading from Help to Support.",
+    "Rename the heading.", "Change the button label to Continue.", "Change only this.", "Heading from Help to Support.",
     "Migration rollback API worker", "Migrate authentication.", "Coordinate the API and worker.",
     "Migrate the API and API together.", "Maybe migrate the API and worker together.",
     "Do not migrate the API and worker together.", "Don't change only the heading.",
