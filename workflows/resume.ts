@@ -47,7 +47,7 @@ const observed = z.discriminatedUnion("state", [
   }),
   object({ state: z.enum(["pending", "unknown", "conflicting", "revoked"]) }),
 ]).optional();
-const blocker = z.enum(["none", "failed", "discrepancy", "unknown"]);
+const blocker = z.enum(["none", "failed", "discrepancy", "unknown", "retry_limit"]);
 const ordered = list(object({ id, checked: z.boolean() })).refine(xs => unique(xs.map(x => x.id)));
 export const resumeInput = object({
   version: z.literal(1),
@@ -79,7 +79,7 @@ const reason = z.enum([
   "approval_changed", "phase_conflict", "repository_unknown", "branch_changed", "revision_changed",
   "working_changes", "plan_unknown", "plan_changed", "decisions_unknown", "research_unknown",
   "task_conflict", "task_unknown", "failed_evidence", "checkpoint_blocked", "change_unknown",
-  "verification_missing", "verification_stale",
+  "verification_missing", "verification_stale", "retry_limit",
 ]);
 const kind = z.enum([
   "choose_profile", "clarify", "gate", "research", "plan", "resolve_decision", "implement",
@@ -122,6 +122,11 @@ function evidenceStatus(evidence: Proof | undefined, now: Repository, earlier = 
   return earlier && evidence.unchanged === true && evidence.repo.branch === now.branch ? "passed" : "stale";
 }
 
+function unresolvedFailure(recorded: Proof | undefined, observed: Proof | undefined, now: Repository) {
+  return recorded?.state === "failed" &&
+    (!observed?.run || observed.run === recorded.run || evidenceStatus(observed, now) !== "passed");
+}
+
 function follows(evidence: Proof | undefined, runs: (string | undefined)[]): boolean {
   const after = evidence?.after;
   return !!evidence?.run && !!after && unique(runs) && after.length === runs.length &&
@@ -152,7 +157,7 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
   if (distinct(recorded) && distinct(current?.profile) && current?.profile !== recorded) return blocked("profile_conflict");
   if (selected === "unknown") return ready("choose_profile");
   if (checkpoint.clarification === "pending") return ready("clarify");
-  if (checkpoint.clarification === "unknown" || (!checkpoint.clarification && checkpoint.phase === "rewrite")) {
+  if (checkpoint.clarification !== "clear") {
     return blocked("clarification_unknown");
   }
 
@@ -185,6 +190,7 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
   const difference = repoDifference(initialSnapshot ? now : checkpoint.repo, now);
   if (difference || !now) return blocked(difference ?? "repository_unknown");
   if (current?.change === "unknown" || (next === undefined && current?.change !== "none")) return blocked("change_unknown");
+  if (checkpoint.blocker === "retry_limit" || current?.blocker === "retry_limit") return blocked("retry_limit");
   if (checkpoint.blocker && checkpoint.blocker !== "none" && current?.blocker !== "none") return blocked("checkpoint_blocked");
   if (current?.blocker && current.blocker !== "none") return blocked("checkpoint_blocked");
 
@@ -244,6 +250,15 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
     if (!task || task.work === "unknown") return blocked("task_unknown", ref);
     const claimedDone = checked || completed.has(taskId);
     if (claimedDone && task.work !== "implemented") return blocked("task_conflict", ref);
+    const currentChecks = new Map(task.checks?.map(check => [check.id, check]));
+    for (const check of prior?.checks ?? []) {
+      if (unresolvedFailure(check, currentChecks.get(check.id), now)) {
+        return blocked("failed_evidence", { taskId, checkId: check.id });
+      }
+    }
+    if (unresolvedFailure(prior?.spec, task.spec, now) || unresolvedFailure(prior?.quality, task.quality, now)) {
+      return blocked("failed_evidence", ref);
+    }
     const failedCheck = task.checks?.find(check => check.state === "failed");
     if (failedCheck) return blocked("failed_evidence", { taskId, checkId: failedCheck.id });
     if (task.spec?.state === "failed" || task.quality?.state === "failed") return blocked("failed_evidence", ref);

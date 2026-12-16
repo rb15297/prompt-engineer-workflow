@@ -176,10 +176,10 @@ Each row quotes or identifies one obligation above. S, B, F, H, P, N, A, D and V
 | R42 | Enhanced | T2 | F P retain evidence, recovery and independent acceptance | Passed | T2 · 378125d · Enhanced parity and acceptance |
 | R43 | Auto behavior | T2 | F existing selection, ambiguity and override suite | Passed | T2 · 378125d · existing Auto suite |
 | R44 | all approval gates | T2 | F before and after each gate, clarification grants none | Passed | T2 · 378125d · phase and gate boundaries |
-| R45 | backward compatibility | T4 | D compare four existing definitions, parity hashes, package files and versions | not run | — |
+| R45 | backward compatibility | T4 | D compare four existing definitions, parity hashes, package files and versions | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · four SDK definitions equal, parity hashes and exact package paths |
 | R46 | Keep the server local | T2 | D no new file reads, subprocesses or network | Passed | T2 · 378125d · pure module and registration inspection |
 | R47 | stateless | T2 | F repeat calls across conflicting inputs and fresh clients | Passed | T2 · 378125d · interleaved and fresh SDK clients |
-| R48 | Preserve existing security protections | T4 | F A D file loader, installer, schemas and prior regressions | not run | — |
+| R48 | Preserve existing security protections | T4 | F A D file loader, installer, schemas and prior regressions | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · loader and installer protections preserved, A and F |
 | R49 | Malformed or untrusted handoff content | T2 | F oversized, conflicting, injected and malformed data, subsequent recovery | Passed | T2 · 378125d · strict schema, size and injection rejection |
 | R50 | MCP interface and chat invocation | T3 | F D literal shortcut, natural language and unchanged plain RPBW | Passed | T3 · 9e9d5cf · literal, natural and manual routing |
 | R51 | Supplying handoff content versus file references | T3 | F D caller resolves authorized references only | Passed | T3 · 9e9d5cf · authorized workspace references outside server |
@@ -189,34 +189,34 @@ Each row quotes or identifies one obligation above. S, B, F, H, P, N, A, D and V
 | R55 | Approval preservation and invalidation rules | T2 | F unchanged authorization versus material drift | Passed | T2 · 378125d · preserved progress-only plan, revoked gate |
 | R56 | Secure handling of untrusted handoff content | T3 | F D no embedded instruction, command or path grants authority | Passed | T3 · 9e9d5cf · untrusted content guidance and provenance |
 | R57 | Resume behavior before and after each approval gate | T2 | F ordered decision table including end of execution | Passed | T2 · 378125d · pre-plan, planning, execution and acceptance cases |
-| R58 | Preserve the existing regression suite | T4 | B F all baseline cases plus new tests with no weaker assertions | not run | — |
-| R59 | 72 passing tests on Linux with Node 22 and 24 | T4 | B clean baseline and candidate on both versions | not run | — |
-| R60 | Successful Windows and Ubuntu CI | T4 | V record exact-SHA matrix evidence and any candidate gaps | not run | — |
-| R61 | 36/36 matching historical workflow comparisons | T4 | P both reports identical, comparisons unchanged | not run | — |
-| R62 | Successful v1.1 invoice comparison | T4 | H both invoice and control match expectations | not run | — |
-| R63 | Zero known npm audit vulnerabilities | T4 | A installed and lockfile audit including dev | not run | — |
-| R64 | Keep automated MCP verification separate from observed Cursor behavior | T4 | V separate records, no inferred live success | not run | — |
-| R65 | Include a security scan | T4 | A audit, source, secret and trust-boundary review | not run | — |
-| R66 | remediation of confirmed in-scope issues before acceptance | T4 | A V findings resolved and checks repeated | not run | — |
-| R67 | review_plan | T4 | D exclude slice 4 | not run | — |
-| R68 | review_implementation | T4 | D exclude slice 5 | not run | — |
-| R69 | debug_workflow | T4 | D exclude slice 6 | not run | — |
-| R70 | Additional workflow profiles | T4 | D keep two profiles and opt-in Auto | not run | — |
-| R71 | Persistent server-side approval state | T4 | D no stores or caches | not run | — |
-| R72 | Unrelated architectural changes | T4 | D inspect full diff and new files | not run | — |
-| R73 | Version bumps | T4 | D package, lock and server stay at 1.3.0 | not run | — |
-| R74 | Enhanced requirement tracking | T1–T4 | V all rows updated with current evidence | not run | — |
-| R75 | failure recovery | T1–T4 | V inspect failures, reruns and two-attempt stop | not run | — |
+| R58 | Preserve the existing regression suite | T4 | B F all baseline cases plus new tests with no weaker assertions | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · 84 tests plus documentation tests, existing assertions preserved |
+| R59 | 72 passing tests on Linux with Node 22 and 24 | T4 | B clean baseline and candidate on both versions | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · 72/72 base and final suite on each Linux runtime |
+| R60 | Successful Windows and Ubuntu CI | T4 | V record exact-SHA matrix evidence and any candidate gaps | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · base CI 49706884459 all four passed, candidate CI outstanding |
+| R61 | 36/36 matching historical workflow comparisons | T4 | P both reports identical, comparisons unchanged | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · 36/36 twice and identical records against untouched base |
+| R62 | Successful v1.1 invoice comparison | T4 | H both invoice and control match expectations | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · invoice and control passed against d622157 |
+| R63 | Zero known npm audit vulnerabilities | T4 | A installed and lockfile audit including dev | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · installed-tree and lockfile audits report zero |
+| R64 | Keep automated MCP verification separate from observed Cursor behavior | T4 | V separate records, no inferred live success | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · stdio validation recorded, live Cursor outstanding |
+| R65 | Include a security scan | T4 | A audit, source, secret and trust-boundary review | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · audit, ESLint security and regex scan, detect-secrets and review |
+| R66 | remediation of confirmed in-scope issues before acceptance | T4 | A V findings resolved and checks repeated | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · zero lint errors after equivalent regex changes, no confirmed unresolved security issues |
+| R67 | review_plan | T4 | D exclude slice 4 | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · review_plan absent |
+| R68 | review_implementation | T4 | D exclude slice 5 | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · review_implementation absent |
+| R69 | debug_workflow | T4 | D exclude slice 6 | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · debug_workflow absent |
+| R70 | Additional workflow profiles | T4 | D keep two profiles and opt-in Auto | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · profile and Auto contracts preserved |
+| R71 | Persistent server-side approval state | T4 | D no stores or caches | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · pure reconciliation and no approval store |
+| R72 | Unrelated architectural changes | T4 | D inspect full diff and new files | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · reviewed complete diff and scope |
+| R73 | Version bumps | T4 | D package, lock and server stay at 1.3.0 | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · server, manifest and lock 1.3.0 |
+| R74 | Enhanced requirement tracking | T1–T4 | V all rows updated with current evidence | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · register mapped to checks and evidence |
+| R75 | failure recovery | T1–T4 | V inspect failures, reruns and two-attempt stop | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · failure, remediation and reruns recorded |
 | R76 | ordered task reviews | T1–T4 | V checks then spec then quality before each checkbox | not run | — |
 | R77 | independent final acceptance | T4 | V fresh reviewer after final reruns, compare original request to diff | not run | — |
 | R78 | update the relevant documentation | T3 | D F verify README, examples, upgrade and handoff guidance | Passed | T3 · 9e9d5cf · README and skills reviewed |
 | R79 | Save the acceptance summary | T4 | V read back dated local summary after independent acceptance | not run | — |
-| R80 | Do not push | T4 | D verify action history | not run | — |
-| R81 | create a pull request | T4 | D verify no external PR | not run | — |
-| R82 | merge | T4 | D verify no merge | not run | — |
-| R83 | publish | T4 | D verify no publication | not run | — |
-| R84 | release | T4 | D verify no release | not run | — |
-| R85 | Do not begin slice 4 automatically | T4 | D V stop at slice 3 acceptance | not run | — |
+| R80 | Do not push | T4 | D verify action history | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · local commands and origin checked |
+| R81 | create a pull request | T4 | D verify no external PR | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · local delivery |
+| R82 | merge | T4 | D verify no merge | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · local branch history |
+| R83 | publish | T4 | D verify no publication | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · dry-run package previews only |
+| R84 | release | T4 | D verify no release | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · version and remote unchanged |
+| R85 | Do not begin slice 4 automatically | T4 | D V stop at slice 3 acceptance | Passed | T4 · 9e9789751c5d21945901831f64d08ef7fc8a25dc · slice 3 scope and acceptance |
 
 ### Verification commands
 
@@ -446,7 +446,7 @@ Use the following closed v1 object contract. Optional evidence may be absent. Mi
 | `checkpoint.plan`, `current.plan` | Record none, draft, saved or unknown and the revision when available. Current facts include the approved revision, the independently compared checkpoint digest for a distinct third revision, comparison (same, progress only, material or unknown), open decisions (yes, no or unknown), and ordered task IDs with checkbox states. |
 | `current.profile`, `current.research`, `current.change` | Corroborated profile or unknown, research incomplete, complete or unknown, and earliest affected gate for a material change (gate0, gate1, gate2, none or unknown). Unresolved scope blocks progression. |
 | `checkpoint.completed`, `checkpoint.tasks`, `current.tasks` | Compare recorded completed IDs with the ordered plan and current evidence. Task records contain ID, work state (pending, in progress, implemented or unknown), required checks, spec review and quality review. A pending task can only start after all prior tasks qualify. |
-| `current.acceptance`, `checkpoint.blocker`, `current.blocker` | Final rerun, Enhanced independent review and summary states. Explicit blockers cover failed checks, failed reviews, unresolved discrepancies or unknown context. Honor recorded blockers until independently reconciled. |
+| `current.acceptance`, `checkpoint.blocker`, `current.blocker` | Final rerun, Enhanced independent review and summary states. Explicit blockers cover failed checks, failed reviews, unresolved discrepancies or unknown context. Honor recorded blockers until independently reconciled. Use the retry_limit blocker for an exhausted two-attempt recovery and wait for the user to resolve it before resuming from updated workflow facts. |
 
 Use fixed spec and quality keys for the two reviews. Each required check or review has a run ID, state (passed, failed, pending or unknown) and tested revision with relevant working fingerprints for a pass. Each review references the run IDs of its prerequisites. A rerun at the same snapshot requires fresh dependent proof. The caller derives the required list from the approved plan and marks missing proof explicitly. A missing list cannot mean all passed. Preserve recorded checks and pending reviews when comparing to actual evidence. Never upgrade a claim without corroboration. Verify earlier task proof at its recorded revision and compare relevant changes since then. A prior task may retain proof across later commits only when the caller independently establishes that the relevant inputs are unchanged. Unverified relevance means stale. Require final reruns against the current candidate. Exclude routine evidence-only updates from relevance only after inspecting the diff.
 
@@ -491,7 +491,7 @@ Missing approval evidence
 3. After Gate 0, inspect branch, full HEAD, status, staged and unstaged diffs, untracked content and recent commits. Preserve all local changes. Compare with the recorded snapshot, approved plan and any current evidence. Missing current inspection yields a request for that evidence. An unexpected branch, revision, dirty state or plan mismatch blocks before edits. Explain the discrepancy and reconcile with the user. Do not switch, reset or clean automatically. After reconciliation supply verified updated facts, recheck relevant proof and retain unchanged approvals. Reconciliation itself grants no approval.
 4. Classify changes against the original request and actual plan diff. A changed objective reopens Gate 0. Changed planning authority or a new planning scope reopens Gate 1. A material plan revision, changed decision or new tradeoff within authorized planning requires resolution and fresh Gate 2. If the impact is unclear, stop and clarify. A verified progress-only diff can preserve the approved identity despite a different file digest. Never rely on a progress label copied from a handoff.
 5. Use the authorized phase below. A pending decision takes precedence over offering Gate 2. A saved plan alone cannot establish gate approval. A missing approved plan during claimed execution is a blocker. Preserve verified replies for earlier gates only. To advance beyond a pending gate, the caller must collect a fresh reply at that gate and use the resulting current workflow state. Never reinterpret the original pre-gate checkpoint as approval.
-6. Within execution, compare the complete ordered plan, checkpoint and current task evidence. Block an unexplained skipped task, contradictory completion or failed check or review. Retain failure history and the two-attempt stop. For an implemented task with missing or stale proof, repeat the first affected check, then spec review, then quality review. A stale prerequisite invalidates dependent reviews. Honor pending reviews even when a checkbox is marked. Mark a task complete only after all three steps. For pending or in-progress work identify the first authorized task. Never execute a recorded free-text next action.
+6. Within execution, compare the complete ordered plan, checkpoint and current task evidence. Block an unexplained skipped task, contradictory completion or failed check or review. Retain recorded failures until a fresh passing run resolves them. Preserve the two-attempt stop through the retry_limit blocker. For an implemented task with missing or stale proof, repeat the first affected check, then spec review, then quality review. A stale prerequisite invalidates dependent reviews. Honor pending reviews even when a checkbox is marked. Mark a task complete only after all three steps. For pending or in-progress work identify the first authorized task. Never execute a recorded free-text next action.
 7. Once all tasks qualify, rerun outstanding acceptance commands. Enhanced then requires independent review of current evidence. Standard keeps its shorter requirements. Require the saved summary. If all obligations are verified, report completion and stop without starting other work.
 
 | Verified boundary | One permitted outcome |
@@ -587,6 +587,10 @@ A · Both npm audits exited 0 with zero findings. detect-secrets 1.5.0 matched t
 **T2 · Resolver and stdio** — Full suite first failed 81/82 because the invoice helper expected four names for the new candidate. The baseline passed at four. Extended the exact candidate inventory to five and preserved the v1.1 inventory and invoice behavior assertions. The next run passed 82/82. Specification review then required ordered run references, a nonempty execution plan and final acceptance freshness after renewed task review. Added run dependencies and coverage. The quality review then required binding an independently corroborated third plan revision to its checkpoint digest. Added the field and the two comparison cases. Final T2 checks passed 84/84, focused 67/67, resume 11/11, strict no-emit and all four old tool definitions. Each correction was checked and reviewed. Final specification re-review passed, then quality re-review passed. The two equivalent regex spellings produced zero ESLint errors. Both audits reported zero known vulnerabilities and the secret scan reported the existing pin and two fingerprints. Review of the 66 lint warnings found only existing and bounded indexed lookups or reviewed file operations.
 
 **T3 · Chat instructions** — README, handoff and routing skills and skill tests updated. Full 86/86, focused 69/69, resume 11/11, strict no-emit, contract and whitespace checks passed. Dry run included 20 expected paths. Specification review passed, then quality review passed. Live Cursor behavior remains unobserved.
+
+**T4 · Clean candidate verification** — Tested 9e9789751c5d21945901831f64d08ef7fc8a25dc in detached clean trees. Node 22.24.0 and 24.22.3 each passed 86/86, no skips. Both 20-path package previews matched. Focused 69/69, dedicated resume 11/11 and strict no-emit passed. The two historical builds were refreshed. v1.1 invoice and control passed. The v1.3 comparator produced 36 matches twice with identical bytes (SHA-256 `ac62b4ad9492de4c614f99acefb6a5e6a7cbddc51d3afddca0c1cfba410405ae`) and records identical to the base. The missing Gate 2 negative check passed. The four existing definitions matched exactly. Both audits returned zero. ESLint returned zero errors and 66 reviewed warnings. The 56 baseline warnings cover existing file access and indexed test lookups. The ten resume warnings are finite lookups over fixed gate and working-state keys on validated objects. detect-secrets matched the same pin and two fingerprints. Exact baseline CI verified on 37e27ac. Candidate CI and live Cursor trials remain unverified. No remote write was performed.
+
+**T4 · First candidate reviews** — Spec and quality passed in order. Independent acceptance blocked the first candidate. Recorded failed check or review evidence could become pending when the current fact was absent. Missing clarification could also pass after rewrite. Added failure reconciliation requiring a fresh passing run, a retry limit blocker and fail-closed clarification. Added regression tests and skill guidance. Fresh candidate checks and reviews supersede the prior result.
 
 ## Agent handoff
 

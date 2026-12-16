@@ -222,3 +222,28 @@ test("execution must have a saved plan with at least one ordered task", () => {
   input.checkpoint.tasks = [];
   assert.deepEqual(action(input), { kind: "blocked", reason: "task_unknown" });
 });
+
+test("recorded failures remain blockers until fresh passing evidence resolves them", () => {
+  const input = execution();
+  const prior = input.checkpoint.tasks![0];
+  const now = input.current!.tasks![0];
+  prior.checks = [{ id: "test", state: "failed", run: "failed-check", repo }];
+  now.checks = undefined;
+  assert.deepEqual(action(input), { kind: "blocked", reason: "failed_evidence", taskId: "T1", checkId: "test" });
+  now.checks = [{ id: "test", ...passed }];
+  prior.spec = { state: "failed", run: "failed-spec", repo };
+  now.spec = pending;
+  assert.deepEqual(action(input), { kind: "blocked", reason: "failed_evidence", taskId: "T1" });
+  now.spec = specPass;
+  assert.deepEqual(action(input), { kind: "implement", taskId: "T2" });
+});
+
+test("unknown clarification and exhausted recovery remain blockers during execution", () => {
+  const input = execution();
+  delete input.checkpoint.clarification;
+  assert.deepEqual(action(input), { kind: "blocked", reason: "clarification_unknown" });
+  input.checkpoint.clarification = "clear";
+  input.checkpoint.blocker = "retry_limit";
+  input.current!.blocker = "none";
+  assert.deepEqual(action(input), { kind: "blocked", reason: "retry_limit" });
+});
