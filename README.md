@@ -77,7 +77,7 @@ Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw
 
 To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
 
-The npm package, preferred executable and MCP server identity are now `prompt-engineer-workflow`. Existing configurations that launch `dist/index.js` can keep their current registration key. The old `cursor-prompt-engineer-local` executable remains available as an alias in the renamed package.
+The npm package, executable and MCP server identity are `prompt-engineer-workflow`. Update configurations that invoke the previous executable to use `prompt-engineer-workflow`. Configurations that launch `dist/index.js` can keep their current command and registration key.
 
 ## Optional Cursor skills
 

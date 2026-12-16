@@ -45,8 +45,7 @@ async function inspect(build: ReturnType<typeof checkout>) {
   await checkBuild(build.root, build.entry);
   const { server, records } = await captureWorkflows(build.entry);
   const pkg = JSON.parse(fs.readFileSync(path.join(build.root, "package.json"), "utf8"));
-  if (!server || !["prompt-engineer-workflow", "cursor-prompt-engineer-local"].includes(server.name) ||
-      server.version !== pkg.version || pkg.name !== server.name) {
+  if (!server || server.version !== pkg.version || pkg.name !== server.name) {
     throw new Error("Server identity differs from the expected package");
   }
   return { sha: build.sha, server, records };
@@ -69,6 +68,9 @@ try {
   if (baseline.server.version !== "1.3.0") throw new Error("Expected baseline server version 1.3.0");
   side = "candidate";
   const candidate = await inspect(after);
+  if (candidate.server.name !== "prompt-engineer-workflow" && candidate.server.name !== baseline.server.name) {
+    throw new Error("Candidate does not advertise an expected server identity");
+  }
   const report = compareWorkflows(baseline, candidate);
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = exitStatus(report);

@@ -1,4 +1,6 @@
-# Cursor Prompt Engineer Local MCP Implementation Plan
+# Prompt Engineer Workflow MCP Implementation Plan
+
+> Archived v1.0 design material. Names in the examples use the current project branding.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -10,7 +12,7 @@
 
 ## Global Constraints
 
-- Server name: `cursor-prompt-engineer-local`, version `1.0.0`
+- Server name: `prompt-engineer-workflow`, version `1.0.0`
 - Transport: stdio only; capabilities: tools only
 - No external LLM HTTP clients or API keys in the server
 - All server logic lives in `index.ts` (target ~700 lines; do not split into modules)
@@ -20,7 +22,7 @@
 - Pack markers: `BEGIN_PAYLOAD_JSON` / `END_PAYLOAD_JSON`
 - Tool names exactly: `rewrite_coding_prompt`, `rewrite_plan_build_workflow`, `rpbw`, `story_scope_review`
 - After successful build, write/update `%USERPROFILE%\.cursor\mcp.json` entry without removing other servers
-- Spec of record: `docs/superpowers/specs/2026-08-04-cursor-prompt-engineer-local-mcp-design.md`
+- Spec of record: `docs/superpowers/specs/2026-08-04-prompt-engineer-workflow-mcp-design.md`
 
 ---
 
@@ -61,13 +63,13 @@
 
 ```json
 {
-  "name": "cursor-prompt-engineer-local",
+  "name": "prompt-engineer-workflow",
   "version": "1.0.0",
-  "description": "Local MCP server that returns Cursor prompt-engineering delegation packs (no external LLM APIs).",
+  "description": "Local MCP server that packages coding prompts and workflows for AI coding clients.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "cursor-prompt-engineer-local": "dist/index.js"
+    "prompt-engineer-workflow": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
@@ -136,7 +138,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const SERVER_NAME = "cursor-prompt-engineer-local";
+export const SERVER_NAME = "prompt-engineer-workflow";
 export const SERVER_VERSION = "1.0.0";
 
 export function getRepoRoot(currentFileDir: string = __dirname): string {
@@ -182,14 +184,14 @@ npm run build
 $env:SMOKE_EXIT="1"; node dist/index.js
 ```
 
-Expected: install succeeds; `dist/index.js` exists; stderr contains `cursor-prompt-engineer-local MCP running on stdio`; process exits 0.
+Expected: install succeeds; `dist/index.js` exists; stderr contains `prompt-engineer-workflow MCP running on stdio`; process exits 0.
 
 - [ ] **Step 7: Commit**
 
 ```powershell
 git add package.json package-lock.json tsconfig.json .gitignore LICENSE index.ts
 git commit -m @"
-Scaffold TypeScript ESM MCP project for cursor-prompt-engineer-local.
+Scaffold TypeScript ESM MCP project for prompt-engineer-workflow.
 "@
 ```
 
@@ -457,7 +459,7 @@ test("buildDelegationPack includes markers and sections", () => {
     user: "USER",
     payload: { version: 3, workflow: "prompt_rewrite_only" },
   });
-  assert.match(text, /Local Prompt Engineer/i);
+  assert.match(text, /Prompt Engineer Workflow/i);
   assert.match(text, /no external API/i);
   assert.match(text, /Do the thing/);
   assert.match(text, /SYSTEM/);
@@ -504,7 +506,7 @@ Expected: FAIL missing builders.
 `buildDelegationPack` must produce:
 
 ```text
-# Local Prompt Engineer — Cursor completes this
+# Prompt Engineer Workflow
 
 > No external API is called. Cursor's chat model executes this pack in-thread.
 
@@ -1027,7 +1029,7 @@ Read `%USERPROFILE%\.cursor\mcp.json` if present; else create `{ "mcpServers": {
 Set:
 
 ```json
-"cursor-prompt-engineer-local": {
+"prompt-engineer-workflow": {
   "command": "node",
   "args": [
     "C:\\Users\\rossb\\source\\repos\\prompt-engineer-workflow\\dist\\index.js"
@@ -1048,7 +1050,7 @@ Document setup, workflow, and MCP usage in README.
 
 - [ ] **Step 5: Tell the user to restart Cursor**
 
-After wiring, instruct: restart Cursor (or reload MCP) and confirm `cursor-prompt-engineer-local` shows Connected with tools `story_scope_review`, `rewrite_coding_prompt`, `rewrite_plan_build_workflow`, `rpbw`.
+After wiring, instruct: restart Cursor (or reload MCP) and confirm `prompt-engineer-workflow` shows Connected with tools `story_scope_review`, `rewrite_coding_prompt`, `rewrite_plan_build_workflow`, `rpbw`.
 
 ---
 

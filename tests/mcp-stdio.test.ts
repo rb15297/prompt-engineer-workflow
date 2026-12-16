@@ -94,7 +94,6 @@ test("manifest, lockfile and compiled server agree on the server identity and re
   assert.equal(lock.packages[""].name, pkg.name);
   assert.deepEqual(pkg.bin, {
     "prompt-engineer-workflow": "dist/index.js",
-    "cursor-prompt-engineer-local": "dist/index.js",
   });
   assert.deepEqual(lock.packages[""].bin, pkg.bin);
   assert.equal(pkg.version, "1.3.0");
@@ -214,18 +213,16 @@ test("invalid requests return tool errors and leave the server ready for the nex
   await call(client, "rpbw", plan);
 });
 
-test("the preferred and legacy symlinked executables answer initialization", {
+test("the symlinked workflow executable answers initialization", {
   skip: process.platform === "win32" && "Windows npm uses command shims",
 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-bin-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const name of ["prompt-engineer-workflow", "cursor-prompt-engineer-local"]) {
-    const bin = path.join(dir, name);
-    fs.symlinkSync(entry, bin);
-    const client = await startServer(t, bin);
-    assert.equal(client.getServerVersion()?.name, "prompt-engineer-workflow");
-    assert.equal((await client.listTools()).tools.length, 5);
-  }
+  const bin = path.join(dir, "prompt-engineer-workflow");
+  fs.symlinkSync(entry, bin);
+  const client = await startServer(t, bin);
+  assert.equal(client.getServerVersion()?.name, "prompt-engineer-workflow");
+  assert.equal((await client.listTools()).tools.length, 5);
 });
 
 test("both names default to Standard and select profiles independently per call", async t => {

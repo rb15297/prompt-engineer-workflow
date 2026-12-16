@@ -12,8 +12,7 @@
     "scripts/install-skills.ps1"
   ],
   "bin": {
-    "prompt-engineer-workflow": "dist/index.js",
-    "cursor-prompt-engineer-local": "dist/index.js"
+    "prompt-engineer-workflow": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",

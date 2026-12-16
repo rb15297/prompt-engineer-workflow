@@ -1,4 +1,6 @@
-# Cursor Prompt Engineer Local MCP — Design Spec
+# Prompt Engineer Workflow MCP — Design Spec
+
+> Archived v1.0 design material. Names in the examples use the current project branding.
 
 **Date:** 2026-08-04  
 **Status:** Approved for implementation planning  
@@ -44,10 +46,10 @@ MCP text content: delegation pack (isError: false)
 or "Error: …" (isError: true)
 ```
 
-**Identity:** `cursor-prompt-engineer-local` @ `1.0.0`  
-**Transport:** stdio only  
-**Capabilities:** tools only  
-**Startup log (stderr):** e.g. `cursor-prompt-engineer-local MCP running on stdio`
+- **Identity** — `prompt-engineer-workflow` at `1.0.0`
+- **Transport** — stdio only
+- **Capabilities** — tools only
+- **Startup message on stderr** — `prompt-engineer-workflow MCP running on stdio`
 
 ### Stack
 
@@ -162,7 +164,7 @@ Function: `loadProjectRulesSection(projectRoot: string) → { section: string; n
 
 Every successful tool returns one MCP text content block (`isError: false`) structured as:
 
-1. Heading: **Local Prompt Engineer — Cursor completes this**
+1. Heading: **Prompt Engineer Workflow**
 2. Note that no external API is called
 3. Tool-specific required next-step instructions
 4. **System** section (full system prompt)
@@ -291,7 +293,7 @@ After `npm install` and `npm run build`, add/update the user’s Cursor MCP conf
 
 Entry:
 
-- **Name:** `cursor-prompt-engineer-local`
+- **Name:** `prompt-engineer-workflow`
 - **Command:** `node`
 - **Args:** absolute path to this repo’s `dist/index.js` (Windows JSON: escaped backslashes)
 - Preserve any existing unrelated server entries in `mcp.json`
