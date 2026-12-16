@@ -113,7 +113,11 @@ export async function captureInvoice(entry: string, version: "v1.1" | "candidate
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], cwd: project_root }));
     const { tools } = await client.listTools();
     const names = tools.map(tool => tool.name).sort();
-    assert.deepEqual(names, ["rewrite_coding_prompt", "rewrite_plan_build_workflow", "rpbw", "story_scope_review"]);
+    assert.deepEqual(names, [
+      "rewrite_coding_prompt", "rewrite_plan_build_workflow", "rpbw",
+      ...(version === "candidate" ? ["rpbw_resume"] : []),
+      "story_scope_review",
+    ]);
     return {
       entry, server: client.getServerVersion(), project_root, tools: names,
       invoice: await run(invoice), control: await run(control),

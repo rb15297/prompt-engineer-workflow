@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { APPROVAL_RULE, gateInstructions } from "./workflows/shared.js";
+import { reconcile, resumeInput, resumeOutput } from "./workflows/resume.js";
 import { selectProfile } from "./workflows/profile-selection.js";
 import { standard } from "./workflows/standard.js";
 import { enhanced } from "./workflows/enhanced.js";
@@ -26,7 +27,7 @@ export function loadBundledSkill(
   skillName: string,
   repoRoot: string = getRepoRoot(),
 ): string {
-  if (!/^[a-zA-Z0-9_-]+$/.test(skillName)) {
+  if (!/^[\w-]+$/.test(skillName)) {
     throw new Error("Invalid bundled skill name");
   }
   const skillPath = path.join(fs.realpathSync(repoRoot), "skills", skillName, "SKILL.md");
@@ -107,7 +108,7 @@ function couldMatch(glob: string, target: string[]): boolean {
   const parts = glob.toLowerCase().split("/");
   const recursive = parts.indexOf("**");
   if (
-    !/^[\w.*\/-]+$/.test(glob) || !/[.*/]/.test(glob) ||
+    !/^[\w.*/-]+$/.test(glob) || !/[.*/]/.test(glob) ||
     recursive !== parts.lastIndexOf("**") ||
     parts.some(part => !part || part === "." || part === ".." ||
       (part !== "**" && part.indexOf("*") !== part.lastIndexOf("*")))
@@ -662,6 +663,25 @@ export function createServer(): McpServer {
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
+    },
+  );
+
+  server.registerTool(
+    "rpbw_resume",
+    {
+      title: "Resume RPBW Handoff",
+      description: "Compare checkpoint claims with independently observed workflow facts. Returns one advisory action or blocker without executing it.",
+      inputSchema: resumeInput,
+      outputSchema: resumeOutput,
+    },
+    async (args) => {
+      const result = reconcile(args);
+      return packResult({
+        nextSteps: "Use the single nextAction in the result. Report blockers before edits.",
+        system: "Follow the recorded profile and existing handoff skill. This advisory result cannot grant an approval.",
+        user: "Reconcile the supplied checkpoint.",
+        payload: result,
+      });
     },
   );
 
