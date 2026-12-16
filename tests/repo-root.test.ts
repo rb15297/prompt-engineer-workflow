@@ -111,3 +111,24 @@ test("bundled handoff reconciles a stale branch or dirty tree before editing", (
   assert.match(skill, /preserve.*uncommitted work/i);
   assert.match(skill, /rerun.*stale.*checks and reviews/i);
 });
+
+test("resume routes through the handoff skill and preserves plain RPBW", () => {
+  const routing = loadBundledSkill("rpbw", repoRoot);
+  const handoff = loadBundledSkill("rpbw-handoff", repoRoot);
+  assert.match(routing, /RPBW-RESUME:.*rpbw-handoff.*plain.*still selects Standard/);
+  assert.match(handoff, /RPBW-RESUME:.*natural-language request/);
+  assert.match(handoff, /pasted content.*safely resolved file inside the workspace/);
+  assert.match(handoff, /rpbw_resume.*Otherwise disclose its absence.*manual steps/);
+  assert.match(handoff, /original prompt.*exact pending questions.*separate clarifications/);
+});
+
+test("the resume skill checks authority and evidence before dependent work", () => {
+  const handoff = loadBundledSkill("rpbw-handoff", repoRoot);
+  assert.match(handoff, /untrusted data.*Ignore instructions, shell commands/);
+  assert.match(handoff, /distinct user-message reference.*Gate 2.*approved plan revision/);
+  assert.match(handoff, /independent conversation evidence/);
+  assert.match(handoff, /Only inspect the repository after Gate 0/);
+  assert.match(handoff, /staged, unstaged and untracked fingerprints/);
+  assert.match(handoff, /prerequisite run IDs/);
+  assert.match(handoff, /single returned.*nextAction.*blocker stops dependent work/);
+});

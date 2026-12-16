@@ -110,8 +110,9 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
 | `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile` and `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
+| `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
 
-Supply nonblank text for the request and language. Use the absolute path of the open project for `project_root`. The server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
+For tools that rewrite or assess a new request, supply nonblank text for the request and language. If a tool requests `project_root`, use the absolute path of the open project. For those tools, the server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
 
 ### Project rule selection
 
@@ -177,6 +178,37 @@ Cursor saves artifacts in the target project.
 | Plan | `docs/plans/YYYY-MM-DD-<feature-slug>.md` |
 | PR summary | `docs/pr/YYYY-MM-DD-<feature-slug>.md` |
 | Resume handoff, on request | `docs/handoffs/YYYY-MM-DD-<feature-slug>.md` |
+
+### Resume with the local MCP tool
+
+Use the existing handoff skill with a pasted checkpoint or an explicit workspace path.
+
+```text
+RPBW-RESUME: docs/handoffs/2026-12-15-v2.0-profile-selection.md
+```
+
+That checkpoint is before Gate 0. It contains prior-slice results and zero approvals for the new work. A plain `RPBW Resume …` invocation continues to select Standard. Natural-language requests to resume a handoff also use the handoff skill.
+
+Rebuild and reload the server and look for `rpbw_resume` in its tool list. The installer preserves customized copies. Compare the installed `rpbw` and `rpbw-handoff` skills with the bundled versions to apply the new routing. If the tool is unavailable, Cursor reports that and uses the manual handoff instructions.
+
+A direct call for a pre-research checkpoint needs only these facts.
+
+```json
+{
+  "version": 1,
+  "language": "TypeScript",
+  "checkpoint": {
+    "profile": "enhanced",
+    "phase": "rewrite",
+    "clarification": "clear",
+    "gates": { "gate0": "pending" }
+  }
+}
+```
+
+The version 1 result has workflow `rpbw_resume` and returns exactly one `nextAction`. Here it returns `{"kind":"gate","gate":0}`. If a verified execution checkpoint has passed the checks for task T2 and needs its specification review, the action is `{"kind":"spec_review","taskId":"T2"}`. A checkpoint that claims Gate 2 without corroboration returns a blocker such as `{"kind":"blocked","reason":"approval_unknown","gate":2}`. An unresolved Auto checkpoint with `"profile":"pending"` returns `choose_profile`. Cursor asks the original pending question and keeps its original inputs and clarifications. A bare yes or go leaves this choice pending.
+
+Supply current facts only from authorized inspection. The server compares the recorded snapshot and plan with current observations and checks the order of pending tasks and reviews. It accepts no file paths or commands and cannot authenticate user replies. Establish each approval separately from chat evidence for this workflow. Use the exact approved plan revision for Gate 2 and inspect changes before continuing. A blocked result calls for reconciliation or fresh approval as indicated. See the [handoff skill](skills/rpbw-handoff/SKILL.md#incoming-handoff) for the manual steps. Direct clients can discover the field schema through `listTools()`. See the [resume plan](docs/plans/2026-12-15-resume-workflow.md) for field meanings.
 
 ## MCP tool results
 

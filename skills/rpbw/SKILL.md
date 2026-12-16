@@ -11,6 +11,7 @@ description: Use when a message starts with plain RPBW for Standard or the liter
 
 Match the shortcut at the start of the message. Check the distinct forms before plain `RPBW`.
 
+- Defer the literal `RPBW-RESUME:` to `rpbw-handoff`. A plain `RPBW Resume …` still selects Standard.
 - Only the literal `RPBW-AUTO:` opts in. `RPBW-AUTO: Change only the heading from Help to Support.` requests Auto.
 - Defer `RPBW+` to `rpbw-plus`. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
 - Plain `RPBW` followed by whitespace, a colon or the end of the message always uses Standard, even for migrations. For `RPBW AUTO is the label to replace.` keep `AUTO is the label to replace.` as the prompt.
