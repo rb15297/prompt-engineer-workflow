@@ -1,6 +1,6 @@
 # v2.0 slice 2 · Opt-in automatic profile selection
 
-15 December 2026 · RPBW+ (`enhanced`) · Plan revision 1 · **Local acceptance complete at b5f0ea8**
+15 December 2026 · RPBW+ (`enhanced`) · Plan revision 1 · Original acceptance at `b5f0ea8` · [Security follow-up at 773804c](#security-follow-up)
 
 [Handoff](../handoffs/2026-12-15-v2.0-profile-selection.md) · [Roadmap](../roadmap/v2.0-adaptive-workflows.md) · [Slice 1 acceptance](../pr/2026-12-15-repeatable-workflow-comparison.md) · [Base 73aeab7](https://github.com/rb15297/prompt-engineer-workflow/commit/73aeab7c5ad6bc4d636725642e4a71c8a37ebacf)
 
@@ -348,7 +348,24 @@ No new GitHub run was triggered. Ubuntu and Windows × Node 22 and 24, including
 
 **T4 · V** — Specification review passed, followed by code-quality review. Both verified the clean candidate, historical results and scope against the plan. No outstanding task-review findings.
 
-**T4 · Independent acceptance** — The fresh reviewer confirmed `b5f0ea8` against the original request, decisions, diff, test evidence and register, including five additional checks of the compiled candidate. No omissions or unresolved findings. The [summary](../pr/2026-12-15-opt-in-profile-selection.md) was saved and checked after that review. This plan and the summary are documentation-only additions to the tested candidate. All local tasks are complete. Remote actions remain unapproved.
+**T4 · Independent acceptance** — The fresh reviewer confirmed `b5f0ea8` against the original request, decisions, diff, test evidence and register, including five additional checks of the compiled candidate. No omissions or unresolved findings. The [summary](../pr/2026-12-15-opt-in-profile-selection.md) was saved and checked after that review. The original plan and summary were documentation-only additions to the tested candidate. All local slice tasks were complete. No remote action had been approved at that point.
+
+### Security follow-up
+
+The 39-row acceptance register and the four task reviews above cover the original slice. The user separately requested a security scan and fixes after that acceptance. Commit [773804c](https://github.com/rb15297/prompt-engineer-workflow/commit/773804c1f307bae432b5d1d86c7eb44984798db1) updates dependencies, validates local file reads, simplifies pattern matching and adds regression coverage. The package version remains 1.3.0.
+
+| Verification | Result at 773804c |
+| --- | --- |
+| `npm ci` and `npm run build` | Passed on Debian 13 x86_64 with Node 24.22.3. npm repeated the existing esbuild install-script warning. |
+| `npm audit --audit=true --include=dev --json` and the same command with `--package-lock-only` | Both reported zero known vulnerabilities. The pre-fix lockfile audit flagged 10 packages, including 2 critical, 4 high and 4 moderate. |
+| `node --import tsx --test tests/*.test.ts` | 72/72 on each of Node 22.24.0 and 24.22.3. No skips. Includes checks for redirected skill paths, changed files and input schema compatibility. |
+| Strict TypeScript and SDK checks | No-emit checks passed for the affected tests. Compared `listTools()` on both compiled servers. All four tool definitions matched the original candidate after preserving `additionalProperties: false` on Zod 4. |
+| H and P from the verification commands | Both historical invoice cases passed. Verified 36/36 matching pairs against the pinned v1.3.0 build. The repeated report was byte-identical, SHA-256 `1f4e0381d001db0965c569db57ef4906d36bdbf71b9250eecb5f0d699ac85175`. The comparison records also matched T4. |
+| `npm pack --dry-run --json` | Verified all 16 baseline paths plus the selector and its source map. |
+| ESLint security and regex checks on 18 TypeScript files | No regex errors remained. Reviewed 50 dynamic file-access warnings and 8 indexed lookup warnings. No further actionable finding. |
+| Local `detect-secrets scan --no-verify` | The three flagged values were one pinned Git revision and two workflow fingerprints. |
+
+**CI scope.** On 16 December 2026 UTC the user separately approved pushing `codex/v2.0-opt-in-profile-selection` for CI only. Verify the exact pushed revision in [GitHub Actions](https://github.com/rb15297/prompt-engineer-workflow/actions/workflows/ci.yml?query=branch%3Acodex%2Fv2.0-opt-in-profile-selection), including both Windows installer steps. The earlier slice approvals do not authorize PR creation, merge, publication or release. Local results cover emitted instructions and bundled skill text. Live Cursor behavior remains unverified.
 
 ## Agent handoff
 
