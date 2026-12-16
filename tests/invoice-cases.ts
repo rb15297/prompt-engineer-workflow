@@ -5,12 +5,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const project_root = path.resolve(import.meta.dirname, "fixtures/invoice-project");
 const language = "TypeScript";
-const invoice = "Add CSV export to our TypeScript invoice list. Export all filtered rows across pages, in the current sort order. Exclude internal notes. Handle commas, quotes and line breaks. Show a useful message if there are no matches. Add tests.";
-const control = "Change the existing invoice list's empty-state heading from ‘No invoices’ to ‘No matching invoices’. Keep the body and actions unchanged. Update its existing text assertion and run npm test.";
+export const invoice = "Add CSV export to our TypeScript invoice list. Export all filtered rows across pages, in the current sort order. Exclude internal notes. Handle commas, quotes and line breaks. Show a useful message if there are no matches. Add tests.";
+export const control = "Change the existing invoice list's empty-state heading from ‘No invoices’ to ‘No matching invoices’. Keep the body and actions unchanged. Update its existing text assertion and run npm test.";
 const rule = "Use the existing invoice query. No new dependencies. Run npm test and npm run build.";
 export const failedCheck = "npm test passed at baseline. After an approved change, the quoted-field CSV test fails because a quote was not doubled.";
 
-const obligations = {
+export const obligations = {
   filteredPages: "all filtered rows across pages",
   sort: "current sort order",
   privacy: "Exclude internal notes",

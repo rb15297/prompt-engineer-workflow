@@ -4,27 +4,42 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 
 ## Choose a workflow
 
-Use one local installation and one MCP configuration. Both shortcuts invoke the same `rpbw` tool. The bundled Cursor skills remove the shortcut and select a profile for that call.
+Use one local installation and one MCP configuration. The bundled Cursor skills remove only the initial shortcut and separator and send the task to `rpbw`.
 
 | Shortcut | Profile | Best fit |
 | --- | --- | --- |
 | `RPBW: Add a dark mode toggle.` | `standard` (default) | The shorter v1.1 workflow for a bounded change. |
 | `RPBW+: Add subscription billing and failed-payment recovery.` | `enhanced` | The v1.2 workflow with clarification, baseline checks, requirement tracking, failure recovery and independent acceptance. |
+| `RPBW-AUTO: Change only the heading from Help to Support.` | `auto` | Opt in to local selection. This example selects Standard. |
 
-Both profiles keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs. Automatic profile selection is unavailable.
+Both workflows keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs.
+
+Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, Cursor asks for one without calling a tool. Plain `RPBW` always selects Standard, even for migrations. For example, `RPBW AUTO is the label to replace.` sends `AUTO is the label to replace.` unchanged. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
+
+**Upgrading for Auto** — Rebuild and reload the server. The installer preserves existing skills, so [manually merge](#optional-cursor-skills) the updated `rpbw` and `rpbw-handoff` instructions. Check that the tool's advertised `profile` enum includes `"auto"` before requesting Auto. If missing or rejected, stop and request an upgrade or an explicit supported alternative. Never silently retry with another profile or omit the field.
 
 **Upgrading from v1.2** — Calls without a profile now use Standard. Use `RPBW+` or send `"profile": "enhanced"` to keep the v1.2 behavior. Update the existing `rpbw` skill as well as installing `rpbw-plus`. The installer preserves old copies, which may still contain Enhanced instructions. See [skill updates](#optional-cursor-skills).
 
-Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow` with these arguments. Use the raw task without the chat shortcut.
+Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow`. Send the raw task without the chat shortcut. Omitting `profile` selects Standard.
 
 ```json
 {
-  "prompt": "Add subscription billing and failed-payment recovery.",
+  "prompt": "Migrate two services.",
   "language": "TypeScript",
   "project_root": "C:\\Projects\\MyApp",
-  "profile": "enhanced"
+  "profile": "auto"
 }
 ```
+
+### How Auto chooses
+
+The selector matches the request against a narrow local English grammar. It recognizes certain bounded text edits (Standard) and coordinated migrations such as the example above (Enhanced). It does no repository research or story splitting. Unfamiliar phrasing, other languages and mixed tasks can require a choice. For `Improve invoice export.`, Cursor asks only this question and waits.
+
+> Which profile should I use, Standard for bounded edits or Enhanced for extra verification?
+
+Until you choose, there is no rewrite or Gate 0. Even `yes` or `go` leaves the choice pending. Once resolved, Cursor follows the selected workflow, including any Enhanced product clarification. Inside Part A of the rewrite, before Gate 0, it shows the profile, reason and option to switch. For example, “Auto selected Enhanced. The migration requires coordination across components or systems. You can switch to Standard before research.”
+
+To override before approving Gate 0, say “Use Standard” or “Use Enhanced”. The server keeps no state. For an explicit choice or override, the client discards the old pack and reissues the same call with only `profile` changed to `"standard"` or `"enhanced"`. Preserve the original `prompt`, `language`, `project_root` and complete `target_paths` if supplied. Use the regenerated instructions and project rules. Keep clarifications separate and apply them to the new rewrite. In Part A, explain that the user chose the profile and offer the alternative again. Require fresh Gate 0 approval. Selection, clarification and override never approve a gate or start a phase, even with `yes` or `go`.
 
 ## Install and build
 
@@ -93,14 +108,16 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | --- | --- | --- |
 | `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
 | `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
-| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `target_paths` |
+| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile` and `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 
 Supply nonblank text for the request and language. Use the absolute path of the open project for `project_root`. The server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
 
 ### Project rule selection
 
-Supply `target_paths` only when you know **every** file in scope, including new files. For example, use `"target_paths": ["src/export.ts", "tests/export.test.ts"]` for a change confined to those two files. Use a nonempty list of project-relative file paths. Either slash style works. Absolute paths, `..` segments and wildcards are invalid. If the scope is uncertain, omit the field to load rules without filtering.
+Supply `target_paths` only when you already know **every** file in scope, including new files, without research. For example, use `"target_paths": ["src/export.ts", "tests/export.test.ts"]` for a change confined to those two files. Use a nonempty list of project-relative file paths. Either slash style works. Absolute paths, `..` segments and wildcards are invalid. If the scope is uncertain, omit the field to load rules without filtering.
+
+Standard loads all rules within size limits. Enhanced and story review support filtering. Auto validates any targets and applies the resolved profile's rule policy.
 
 The server skips a rule only when simple `.mdc` front matter rules out every target. It recognizes a single-line `globs` value such as `globs: src/**/*.ts`, a comma-separated list or a list like `globs: ["src/**/*.ts", "tests/*.ts"]`. Paths start at the project root. A bare pattern can match a filename anywhere. Matching ignores case, allows one `*` per path segment and one whole `**` segment for zero or more directories.
 
@@ -144,7 +161,9 @@ Before the PR summary, Cursor reruns every acceptance command. Once all pass, a 
 
 The plan suggests where to split work. Sizing alone creates no file. Ask Cursor to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask Cursor to resume from the saved path.
 
-The checkpoint identifies the selected profile. Resume with that profile. Standard uses a short handoff. An Enhanced checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
+Record only the final profile (`standard` or `enhanced`) in the plan and any requested checkpoint. Resume without reclassification. A profile change after approval requires a fresh workflow and approvals. For every Auto handoff before Gate 0 approval, preserve the original inputs and separate clarifications. If the choice is pending, record the question and no approval. Resume at that question before any repository checks.
+
+Standard uses a short handoff. An Enhanced checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
 
 On resume, Cursor compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
 
@@ -163,7 +182,7 @@ Cursor saves artifacts in the target project.
 
 Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
 
-On success, `content[0].text` contains the full prompt pack and `structuredContent` contains its metadata. Every payload includes `version`, `workflow` and `language`.
+On success, `content[0].text` contains the instructions and `structuredContent` contains the metadata. Every payload includes `version`, `workflow` and `language`. An unresolved Auto request returns a clarification-only v3 response with `hasProjectRules: false` and loads no project rules. Read the instructions for the question or selected profile. The metadata alone cannot distinguish a pending choice from a workflow with no rules.
 
 | Tool | Version | Workflow | Additional fields |
 | --- | --- | --- | --- |
@@ -188,9 +207,40 @@ node --import tsx tests/compare-invoice.ts "C:\projects\v1.1.0\dist\index.js" "C
 
 The script compares the original v1.1 server with the Enhanced profile. It checks the instructions and metadata returned over MCP and prints a JSON report. It does not run Cursor.
 
+### Compare workflows against v1.3.0
+
+Start in a clean candidate checkout with Node 22 or 24. Create the pinned baseline in an unused sibling directory and build both servers. Pass absolute paths with the baseline first.
+
+```powershell
+git worktree add --detach ../workflow-v1.3.0 e6bb6686ccc8fd0ae004160fa8f05096805007e8
+Push-Location ../workflow-v1.3.0
+npm ci
+npm run build
+$baseline = (Resolve-Path ./dist/index.js).Path
+Pop-Location
+npm ci
+npm run build
+$candidate = (Resolve-Path ./dist/index.js).Path
+node --import tsx tests/compare-workflows.ts "$baseline" "$candidate" > ../comparison.json
+```
+
+Keep both checkouts clean, including untracked files. To check repeatability, rerun the last command with `../repeat.json` and compare the files. The script normalizes CRLF and known fixture roots in loader notes while preserving paths in user examples.
+
+The JSON report identifies both Git revisions and server versions. Its 36 `comparisons` cover six cases, three profile inputs (Standard, Enhanced and omitted) and both tool names. Each pair records the input, observed profile, preserved requirements, gates, selected rules, emitted text and structured metadata.
+
+Exit code `0` means all checks passed. For `1`, inspect `failures` for the case, tool, profile, side, assertion and expected and actual values. For `2`, read stderr to diagnose invalid inputs, stale builds or incomplete capture.
+
+To verify detection, run the following test from the candidate root. It removes Gate 2 from a copy of the Enhanced stale-handoff response and passes only when the comparator reports the missing gate. Both servers remain unchanged.
+
+```powershell
+node --import tsx --test --test-name-pattern="detects missing Gate 2" tests/workflow-comparison.test.ts
+```
+
+These checks measure MCP output only. For an optional Cursor trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved model behavior unverified.
+
 ## Planning v2.0
 
-See the [proposed roadmap](docs/roadmap/v2.0-adaptive-workflows.md) for the scope and acceptance criteria. The [handoff](docs/handoffs/2026-12-15-v2.0-adaptive-workflows.md) includes the starting revision, verification steps and a prompt for a new chat.
+The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records its starting point.
 
 ## License
 

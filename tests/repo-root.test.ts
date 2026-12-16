@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getRepoRoot, loadBundledSkill } from "../index.ts";
@@ -26,6 +28,57 @@ test("loadBundledSkill throws reinstall guidance when missing", () => {
     () => loadBundledSkill("does-not-exist-xyz", repoRoot),
     /reinstall or rebuild/i,
   );
+});
+
+test("bundled skills must be single directory names inside the package", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundled-skills-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const skills = path.join(root, "skills");
+  fs.mkdirSync(skills);
+  fs.writeFileSync(path.join(root, "SKILL.md"), "outside the skills directory");
+  for (const name of ["", ".", "..", "../other", "nested/skill", "nested\\skill"]) {
+    assert.throws(() => loadBundledSkill(name, root), /Invalid bundled skill name/);
+  }
+  const outside = path.join(root, "other");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "SKILL.md"), "not bundled");
+  fs.symlinkSync(outside, path.join(skills, "linked"), "junction");
+  assert.throws(() => loadBundledSkill("linked", root), /without symbolic links/);
+});
+
+test("bundled RPBW instructions reserve Auto for the literal opt-in", () => {
+  const skill = loadBundledSkill("rpbw", repoRoot);
+  assert.match(skill, /start of the message.*before plain `RPBW`/);
+  assert.match(skill, /Only the literal `RPBW-AUTO:` opts in/);
+  assert.ok(skill.includes("RPBW-AUTO: Change only the heading from Help to Support."));
+  assert.ok(skill.includes("RPBW+: Change only the heading from Help to Support."));
+  assert.match(skill, /Defer `RPBW\+` to `rpbw-plus`.*Enhanced/);
+  assert.match(skill, /Standard, even for migrations.*`RPBW AUTO is the label to replace\.`.*`AUTO is the label to replace\.`/);
+  assert.match(skill, /Remove only the shortcut and separator.*`RPBW-AUTO:`.*ask for a task without calling a tool/);
+  assert.match(skill, /advertised `profile` enum.*"auto".*upgrade.*explicit choice.*Never silently retry/);
+  assert.match(skill, /`profile`: `"standard"` for plain RPBW or `"auto"`/);
+  assert.match(skill, /Omit `target_paths` for plain RPBW.*all affected files.*without research/);
+});
+
+test("bundled Auto instructions wait for a choice and regenerate the selected workflow", () => {
+  const skill = loadBundledSkill("rpbw", repoRoot);
+  assert.match(skill, /ask only.*Which profile.*and wait.*Do not rewrite, split the task, research.*Gate 0/);
+  assert.match(skill, /choice or override.*discard.*Reissue.*`prompt`.*`language`.*`project_root`.*`target_paths`/);
+  assert.match(skill, /Change only `profile`.*"standard".*"enhanced".*regenerate.*rules/);
+  assert.match(skill, /clarifications separately.*new rewrite.*fresh Gate 0 approval/);
+  assert.match(skill, /Standard goes straight to the rewrite.*Only for Enhanced.*focused question and wait/);
+  assert.match(skill, /after reissue.*Part A.*final profile.*reason.*switch.*before research[\s\S]*Part B.*Gate 0/);
+  assert.match(skill, /Selection, clarification and override never approve a gate.*`yes` or `go`/);
+});
+
+test("bundled handoff preserves pending questions and resolved profiles without rerunning Auto", () => {
+  const skill = loadBundledSkill("rpbw-handoff", repoRoot);
+  assert.match(skill, /only the final profile.*`standard` or `enhanced`.*without reclassification/);
+  assert.match(skill, /after approval requires a fresh workflow and approvals/);
+  assert.match(skill, /before Gate 0 approval.*resolved profile.*`prompt`.*`language`.*`project_root`.*`target_paths`.*separate clarifications/);
+  assert.match(skill, /profile pending.*exact question.*no approval.*asking only the pending question/);
+  assert.match(skill, /`yes` or `go` leaves the profile pending/);
+  assert.match(skill, /Stop before any repository checks until Gate 0 is approved/);
 });
 
 test("bundled RPBW skills keep handoff files opt-in and record revision-specific evidence", () => {

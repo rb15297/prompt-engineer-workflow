@@ -48,6 +48,18 @@ test("requires the workspace root instead of falling back to the server director
   }
 });
 
+test("rule reads reject a changed file before consuming its contents", t => {
+  const root = rulesProject(t, { "AGENTS.md": "expected", "different.md": "unrelated" });
+  // Model a file replacement between inspection and open without a timing race.
+  const open = fs.openSync;
+  const close = t.mock.method(fs, "closeSync");
+  const read = t.mock.method(fs, "readSync");
+  t.mock.method(fs, "openSync", () => open(path.join(root, "different.md"), "r"));
+  assert.throws(() => loadProjectRulesSection(root), /changed while opening/);
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(close.mock.callCount(), 1);
+});
+
 test("notes when no rules found", () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-rules-"));
   const { section, notes } = loadProjectRulesSection(empty);

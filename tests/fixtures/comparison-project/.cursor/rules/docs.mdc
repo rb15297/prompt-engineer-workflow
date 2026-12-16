@@ -1,0 +1,4 @@
+---
+globs: docs/**
+---
+Keep the documentation rule.

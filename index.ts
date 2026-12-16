@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { APPROVAL_RULE, gateInstructions } from "./workflows/shared.js";
+import { selectProfile } from "./workflows/profile-selection.js";
 import { standard } from "./workflows/standard.js";
 import { enhanced } from "./workflows/enhanced.js";
 import fs from "node:fs";
@@ -25,19 +26,41 @@ export function loadBundledSkill(
   skillName: string,
   repoRoot: string = getRepoRoot(),
 ): string {
-  const skillPath = path.join(repoRoot, "skills", skillName, "SKILL.md");
+  if (!/^[a-zA-Z0-9_-]+$/.test(skillName)) {
+    throw new Error("Invalid bundled skill name");
+  }
+  const skillPath = path.join(fs.realpathSync(repoRoot), "skills", skillName, "SKILL.md");
   if (!fs.existsSync(skillPath)) {
     throw new Error(
       `Bundled skill not found at ${skillPath}. Reinstall or rebuild this MCP server package so skills/ is present.`,
     );
   }
-  return fs.readFileSync(skillPath, "utf8");
+  return readLocalFile(skillPath, fd => fs.readFileSync(fd, "utf8"));
+}
+
+// Callers anchor paths at a canonical root. Reject redirected paths and
+// verify that the opened descriptor still refers to the checked regular file.
+function readLocalFile(file: string, read: (fd: number) => string): string {
+  const expected = fs.lstatSync(file, { bigint: true });
+  if (!expected.isFile() || path.relative(file, fs.realpathSync(file)) !== "") {
+    throw new Error("Expected a regular file without symbolic links");
+  }
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+  const fd = fs.openSync(file, flags);
+  try {
+    const actual = fs.fstatSync(fd, { bigint: true });
+    if (!actual.isFile() || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+      throw new Error("File changed while opening it");
+    }
+    return read(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 // Skip the rest of oversized files, even when looking ahead for mandatory rules.
 function readRulePrefix(file: string, buffer: Buffer): string {
-  const fd = fs.openSync(file, "r");
-  try {
+  return readLocalFile(file, fd => {
     let length = 0;
     while (length < buffer.length) {
       const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
@@ -45,9 +68,7 @@ function readRulePrefix(file: string, buffer: Buffer): string {
       length += read;
     }
     return buffer.toString("utf8", 0, length);
-  } finally {
-    fs.closeSync(fd);
-  }
+  });
 }
 
 function unquote(value: string): string {
@@ -62,16 +83,16 @@ function ruleScope(content: string): { mandatory?: boolean; globs?: string[] } {
   const end = lines.indexOf("---", 1);
   if (lines[0] !== "---" || end < 0) return {};
   const header = lines.slice(1, end);
-  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#.*)?$/i.test(line.trimEnd()))) {
+  if (header.some(line => /^alwaysApply:[ \t]*true(?:[ \t]+#|$)/i.test(line.trimEnd()))) {
     return { mandatory: true };
   }
 
   const fields = new Map<string, string>();
   for (const line of header) {
     if (!line.trim()) continue;
-    const field = /^(description|globs|alwaysApply):(?:[ \t](.*))?$/.exec(line);
+    const field = /^(description|globs|alwaysApply):(?=[ \t]|$)(.*)$/.exec(line);
     if (!field || fields.has(field[1])) return {};
-    fields.set(field[1], (field[2] ?? "").trim());
+    fields.set(field[1], field[2].trim());
   }
   if (fields.has("alwaysApply") && fields.get("alwaysApply") !== "false") return {};
   if (!/^[\w .,()+/-]*$/.test(unquote(fields.get("description") ?? ""))) return {};
@@ -106,10 +127,7 @@ function couldMatch(glob: string, target: string[]): boolean {
   });
 }
 
-export function loadProjectRulesSection(
-  projectRoot: string,
-  targetPaths?: string[],
-): ProjectRulesResult {
+function validateProjectRoot(projectRoot: string): string {
   if (!path.isAbsolute(projectRoot)) {
     throw new Error("project_root must be an absolute path");
   }
@@ -121,11 +139,23 @@ export function loadProjectRulesSection(
     throw new Error(`Project root is not a directory: ${root}`);
   }
 
-  const targets = targetPathsSchema.parse(targetPaths)?.map(file =>
+  return root;
+}
+
+export function loadProjectRulesSection(
+  projectRoot: string,
+  targetPaths?: string[],
+): ProjectRulesResult {
+  return readProjectRules(validateProjectRoot(projectRoot), targetPathsSchema.parse(targetPaths));
+}
+
+function readProjectRules(root: string, targetPaths?: string[]): ProjectRulesResult {
+  const realRoot = fs.realpathSync(root);
+  const targets = targetPaths?.map(file =>
     path.posix.normalize(file.replaceAll("\\", "/")).toLowerCase().split("/"));
   const candidates: string[] = [];
   for (const relativePath of [".cursorrules", "AGENTS.md"]) {
-    const absolutePath = path.resolve(root, relativePath);
+    const absolutePath = path.resolve(realRoot, relativePath);
     if (
       fs.existsSync(absolutePath) &&
       !fs.lstatSync(absolutePath).isSymbolicLink() &&
@@ -135,7 +165,7 @@ export function loadProjectRulesSection(
     }
   }
 
-  const cursorDir = path.join(root, ".cursor");
+  const cursorDir = path.join(realRoot, ".cursor");
   const rulesRoot = path.join(cursorDir, "rules");
   const nestedRules: string[] = [];
   function walkRules(directory: string): void {
@@ -149,7 +179,7 @@ export function loadProjectRulesSection(
         entry.isFile() &&
         (entry.name.endsWith(".md") || entry.name.endsWith(".mdc"))
       ) {
-        nestedRules.push(path.relative(root, absolutePath));
+        nestedRules.push(path.relative(realRoot, absolutePath));
       }
     }
   }
@@ -175,11 +205,9 @@ export function loadProjectRulesSection(
   let mandatoryChars = 0;
   let optionalChars = 0;
   for (const relativePath of candidates) {
-    const absolutePath = path.resolve(root, relativePath);
-    if (
-      absolutePath !== root &&
-      !absolutePath.startsWith(root + path.sep)
-    ) {
+    const absolutePath = path.resolve(realRoot, relativePath);
+    const relative = path.relative(realRoot, absolutePath);
+    if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
       throw new Error(`Project rule path escapes project root: ${relativePath}`);
     }
 
@@ -268,11 +296,11 @@ END_PAYLOAD_JSON`;
 // Preserve the previously exported v1.2 template for direct imports.
 export const THREE_PHASE_WORKFLOW_TEMPLATE = enhanced.phases;
 
-const profileSchema = z.enum(["standard", "enhanced"]);
-type Profile = z.infer<typeof profileSchema>;
+const profileSchema = z.enum(["standard", "enhanced", "auto"]);
+type RequestedProfile = z.infer<typeof profileSchema>;
 
 type PlanBuildArgs = {
-  profile?: Profile;
+  profile?: RequestedProfile;
   prompt: string;
   language: string;
   projectRoot: string;
@@ -283,13 +311,40 @@ export function buildPlanBuildPack(args: PlanBuildArgs): string {
   return buildDelegationPack(buildPlanBuildParts(args));
 }
 
+const reissueInstructions = `A profile selection, override or clarification, even "yes" or "go", never approves a gate or starts a phase.
+On an explicit choice or override before research, discard this pack. Reissue the same tool call with the original prompt, language, project_root and complete target_paths if supplied, changing only profile to "standard" or "enhanced" as chosen. Regenerate the instructions and rules. Keep clarifications separately in the client and apply them to the new rewrite. In its Part A, name the chosen profile, explain that the user selected it and offer the other profile before research. Require fresh Gate 0 approval.
+Record the resolved profile in the plan and any requested checkpoint.`;
+
 function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
-  const useEnhanced = args.profile === "enhanced";
+  const root = validateProjectRoot(args.projectRoot);
+  const payload = { version: 3, workflow: "sub_agent_three_phase", language: args.language, hasProjectRules: false };
+  const rawTask = `Here is my raw prompt:\n\n${args.prompt}`;
+  const targets = args.profile === "auto" || args.profile === "enhanced"
+    ? targetPathsSchema.parse(args.targetPaths) : undefined;
+  let useEnhanced = args.profile === "enhanced";
+  let gates = gateInstructions;
+  if (args.profile === "auto") {
+    nonBlank.parse(args.prompt);
+    nonBlank.parse(args.language);
+    const selection = selectProfile(args.prompt);
+    if (selection.kind === "ask") {
+      return {
+        nextSteps: `Ask only "${selection.question}" Then stop and wait for an explicit profile. "yes" or "go" leaves the choice unresolved.`,
+        system: `Do not rewrite, split the task, research, plan or implement while the profile is unresolved.\n${reissueInstructions}`,
+        user: rawTask,
+        payload,
+      };
+    }
+    useEnhanced = selection.profile === "enhanced";
+    const [profile, alternative] = useEnhanced ? ["Enhanced", "Standard"] : ["Standard", "Enhanced"];
+    const notice = `Inside Part A show "Auto selected ${profile}. ${selection.reason} You can switch to ${alternative} before research."`;
+    gates = gateInstructions.replace("\nPart B:", `\n${notice}\nPart B:`);
+  }
   const workflow = useEnhanced ? enhanced : standard;
-  const rules = loadProjectRulesSection(args.projectRoot, useEnhanced ? args.targetPaths : undefined);
-  const hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `${workflow.introduction}\n${gateInstructions}`;
-  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
+  const rules = readProjectRules(root, useEnhanced ? targets : undefined);
+  payload.hasProjectRules = rules.section.trim().length > 0;
+  const nextSteps = `${workflow.introduction}\n${gates}`;
+  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.${args.profile === "auto" ? "\n\n" + reissueInstructions : ""}
 
 For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
 
@@ -301,9 +356,7 @@ Also:
 - Include the Context7 and memory rules within the relevant phases.
 - End each phase with its gate. Require a separate, explicit yes or go at Gate 1 and Gate 2.
 - End Part A with a Goal section restating the original requirements. Keep Gate 0 outside the rewritten prompt.`;
-  let user = `Here is my raw prompt:
-
-${args.prompt}
+  let user = `${rawTask}
 
 Rewrite it as an optimal self-contained three-phase plan-build prompt for Cursor AI. Programming language: ${args.language}.
 
@@ -315,7 +368,7 @@ ${workflow.requirements}
 - Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
 
-  if (hasProjectRules) {
+  if (payload.hasProjectRules) {
     user += `\n\n## Project Cursor rules
 
 Align the rewritten workflow with these project rules:
@@ -332,12 +385,7 @@ ${rules.section}`;
     nextSteps,
     system,
     user,
-    payload: {
-      version: 3,
-      workflow: "sub_agent_three_phase",
-      language: args.language,
-      hasProjectRules,
-    },
+    payload,
   };
 }
 
@@ -478,6 +526,12 @@ const targetPathsSchema = z.array(projectRelativePath).nonempty().optional()
   .describe("Complete set of project-relative target files. Omit if any targets are uncertain.");
 const projectSchema = { project_root: projectRootSchema, target_paths: targetPathsSchema };
 
+// Zod 4 omits additionalProperties in input mode. Preserve the advertised
+// contract and keep stripping unknown arguments before invoking the handler.
+function toolInput<T extends z.ZodRawShape>(shape: T) {
+  return z.object(shape).meta({ additionalProperties: false });
+}
+
 export function createServer(): McpServer {
   const server = new McpServer({
     name: SERVER_NAME,
@@ -490,13 +544,13 @@ export function createServer(): McpServer {
       title: "Rewrite Coding Prompt",
       description:
         "Rewrite a raw coding request into a clearer actionable prompt. No three-phase workflow. Optional confirm-before-run gate.",
-      inputSchema: {
+      inputSchema: toolInput({
         ...codingTaskSchema,
         confirm_before_run: z
           .boolean()
           .optional()
           .describe("If true, include a yes/go run gate after the rewrite"),
-      },
+      }),
       outputSchema: {
         version: z.literal(3),
         workflow: z.enum(["prompt_rewrite_only", "prompt_rewrite_run_gate"]),
@@ -521,7 +575,7 @@ export function createServer(): McpServer {
     prompt: string;
     language: string;
     project_root: string;
-    profile?: Profile;
+    profile?: RequestedProfile;
     target_paths?: string[];
   }) => {
     try {
@@ -538,13 +592,13 @@ export function createServer(): McpServer {
     }
   };
 
-  const planBuildSchema = {
+  const planBuildSchema = toolInput({
     profile: profileSchema.default("standard").describe(
-      "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering.",
+      "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering. Auto selects a profile from the request or asks you to choose.",
     ),
     ...codingTaskSchema,
     ...projectSchema,
-  };
+  });
   const planBuildOutputSchema = {
     version: z.literal(3),
     workflow: z.literal("sub_agent_three_phase"),
@@ -582,11 +636,11 @@ export function createServer(): McpServer {
       title: "Story Scope Review",
       description:
         "Assess whether to split a story. Cursor saves only the assessment under docs/stories/ and waits for scope selection.",
-      inputSchema: {
+      inputSchema: toolInput({
         story: nonBlank.describe("Raw user story"),
         language: codingTaskSchema.language,
         ...projectSchema,
-      },
+      }),
       outputSchema: {
         version: z.literal(1),
         workflow: z.literal("story_scope_review"),

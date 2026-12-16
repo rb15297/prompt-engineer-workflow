@@ -1,6 +1,6 @@
 ---
 name: rpbw
-description: Use when the user explicitly invokes plain RPBW (excluding RPBW+) to turn a bounded task into a gated research-plan-build workflow.
+description: Use when a message starts with plain RPBW for Standard or the literal "RPBW-AUTO:" for opt-in profile selection. RPBW+ belongs to rpbw-plus.
 ---
 
 # RPBW
@@ -9,38 +9,49 @@ description: Use when the user explicitly invokes plain RPBW (excluding RPBW+) t
 
 ## Recognize the invocation
 
-If the shorthand is `RPBW+`, defer to `rpbw-plus`. Never strip just the letters from that shortcut.
+Match the shortcut at the start of the message. Check the distinct forms before plain `RPBW`.
 
-- If the user sends only `RPBW` (ignoring surrounding whitespace), ask what they want to plan-build. Do not call the tool yet.
-- If the user sends `RPBW <task>`, `RPBW: <task>`, or puts task text on lines after `RPBW`, treat all text after the shorthand as the prompt.
-- Preserve the task's requirements and boundaries. Remove only the shorthand and separator; do not silently broaden the scope.
+- Only the literal `RPBW-AUTO:` opts in. `RPBW-AUTO: Change only the heading from Help to Support.` requests Auto.
+- Defer `RPBW+` to `rpbw-plus`. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
+- Plain `RPBW` followed by whitespace, a colon or the end of the message always uses Standard, even for migrations. For `RPBW AUTO is the label to replace.` keep `AUTO is the label to replace.` as the prompt.
+
+Remove only the shortcut and separator. Preserve the remaining text, including later lines. If `RPBW` or `RPBW-AUTO:` has no task beyond whitespace, ask for a task without calling a tool.
 
 ## Call the local tool
 
-Call the MCP tool `rpbw` with:
+For Auto, check that the tool's advertised `profile` enum includes `"auto"`. If absent or rejected, stop and request a server upgrade or an explicit choice of a supported profile. Never silently retry with another profile or omit the field.
 
-- `profile`: `"standard"`;
-- `prompt`: the extracted task text;
-- `language`: the primary implementation language inferred from the repository and task;
-- `project_root`: the absolute path of the current workspace.
+Call `rpbw` or `rewrite_plan_build_workflow` with the following arguments.
 
-For a mixed-language repository, infer the language from the affected area; when the task does not identify an area, use the repository's primary implementation language. The tool is a local prompt packager and does not call an external LLM.
+- `profile`: `"standard"` for plain RPBW or `"auto"` for the opt-in.
+- `prompt` holds the extracted task text.
+- `language` is the affected area's implementation language or the repository's primary language, using available context.
+- `project_root` is the absolute workspace path.
+- Omit `target_paths` for plain RPBW. For Auto, include it only when all affected files, including new ones, are already known without research. Use a nonempty list of project-relative paths. Otherwise omit it. Only Enhanced filters rules by target.
+
+## Resolve Auto before research
+
+The server uses a narrow local English grammar. It can select Standard for the heading edit above or Enhanced for `Migrate two services.` Other wording, mixed requests or vague tasks like `Improve invoice export.` may need a choice. The server retains no state.
+
+If unresolved, ask only “Which profile should I use, Standard for bounded edits or Enhanced for extra verification?” and wait. This clarification-only v3 response has `hasProjectRules: false`. Do not rewrite, split the task, research, plan, implement or offer Gate 0. A reply of `yes` or `go` leaves the choice pending.
+
+On an explicit choice or override before Gate 0 approval, discard the old pack. Reissue the same tool call with the original `prompt`, `language`, `project_root` and complete `target_paths` if supplied. Change only `profile` to `"standard"` or `"enhanced"` to regenerate instructions and project rules. Keep clarifications separately in chat and incorporate them into the new rewrite. Require fresh Gate 0 approval.
 
 ## Continue with gates
 
-After the tool returns, follow the approval instructions in its response.
+Follow the resolved pack in full. Standard goes straight to the rewrite. For Enhanced, follow `rpbw-plus` from “Continue with gates” onward, including baseline checks, evidence, recovery and independent final review. Only for Enhanced, if a material product choice requires the user’s input, ask one focused question and wait before rewriting. Leave repository facts for approved research.
 
-1. Present the rewritten prompt exactly as the plan-build delegation pack directs.
-2. Present **Gate 0** and stop. Do not begin Phase 1 until the user replies with an explicit `yes` or `go`.
+1. Present the rewrite without a preamble. For Auto, including after reissue, use **Part A** to show the final profile, explain the reason (or that the user chose it) and offer to switch to the other profile before research.
+2. In Part B ask exactly “Gate 0: Reply yes or go to begin read-only research.” Then stop.
 3. In Phase 1, perform read-only research and stop at **Gate 1**.
 4. After approval, write the Phase 2 plan. Resolve every Open Decision before offering **Gate 2**.
 5. Start Phase 3 only after the user explicitly approves Gate 2.
 
-Approval applies to the current gate only. Wait for a new message containing only `yes` or `go`, ignoring case and surrounding whitespace. The initial `RPBW` invocation, earlier approval, silence, or a general expression of interest cannot approve later gates.
+Approval applies to the current gate only. Wait for a new message containing only `yes` or `go`, ignoring case and surrounding whitespace. An invocation, earlier approval or silence never counts. Selection, clarification and override never approve a gate or start a phase, even with `yes` or `go`.
 
 ## Agent handoff
 
-Record `standard` in the plan and any explicitly requested handoff. Resume with the same profile.
+Record only the final profile (`standard` or `enhanced`) in the plan and any explicitly requested handoff. Resume without reclassification. If unresolved, keep the choice pending with its question and no approval. Changing profile after approval requires a fresh workflow and approvals.
 
 The plan uses passive sizing and creates no file for a handoff by default. Save one only when the user explicitly requests a handoff.
 
