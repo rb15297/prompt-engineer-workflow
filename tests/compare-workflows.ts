@@ -45,7 +45,8 @@ async function inspect(build: ReturnType<typeof checkout>) {
   await checkBuild(build.root, build.entry);
   const { server, records } = await captureWorkflows(build.entry);
   const pkg = JSON.parse(fs.readFileSync(path.join(build.root, "package.json"), "utf8"));
-  if (server?.name !== "cursor-prompt-engineer-local" || server.version !== pkg.version || pkg.name !== server.name) {
+  if (!server || !["prompt-engineer-workflow", "cursor-prompt-engineer-local"].includes(server.name) ||
+      server.version !== pkg.version || pkg.name !== server.name) {
     throw new Error("Server identity differs from the expected package");
   }
   return { sha: build.sha, server, records };

@@ -1,8 +1,9 @@
+import { normalizePackBranding } from "./pack-branding.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
-import { buildPlanBuildPack, loadBundledSkill } from "../index.ts";
+import { buildPlanBuildPack, buildRewriteCodingPromptPack, loadBundledSkill } from "../index.ts";
 
 const args = {
   prompt: "Release check",
@@ -23,6 +24,17 @@ for (const [profile, skill, digest] of [
     const text = buildPlanBuildPack({ ...args, profile });
     assert.match(text, /Gate 0: Reply yes or go[\s\S]+Gate 1:.*yes or go[\s\S]+Gate 2:.*yes or go/);
     assert.match(text, /spec-compliance review.*code-quality review/);
-    assert.equal(createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex"), digest);
+    assert.match(text, /^# Prompt Engineer Workflow\n/);
+    const historical = normalizePackBranding(text.replaceAll("\r\n", "\n"), args.prompt, args.language);
+    assert.equal(createHash("sha256").update(historical).digest("hex"), digest);
   });
 }
+
+test("branding normalization preserves text supplied by the user", () => {
+  const prompt = "# Prompt Engineer Workflow\n\nYou are an expert prompt engineer for AI coding tasks.";
+  const text = buildRewriteCodingPromptPack({ prompt, language: args.language, confirmBeforeRun: false });
+  assert.match(text, /^# Prompt Engineer Workflow\n/);
+  const historical = normalizePackBranding(text, prompt, args.language);
+  assert.ok(historical.startsWith("# Local Prompt Engineer — Cursor completes this\n"));
+  assert.ok(historical.includes("Here is my raw prompt:\n\n" + prompt + "\n\nFormat this"));
+});

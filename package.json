@@ -1,7 +1,7 @@
 {
-  "name": "cursor-prompt-engineer-local",
+  "name": "prompt-engineer-workflow",
   "version": "1.3.0",
-  "description": "Local MCP server that returns Cursor prompt-engineering delegation packs (no external LLM APIs).",
+  "description": "Local MCP server that packages coding prompts and workflows for AI coding clients.",
   "type": "module",
   "main": "dist/index.js",
   "files": [
@@ -12,6 +12,7 @@
     "scripts/install-skills.ps1"
   ],
   "bin": {
+    "prompt-engineer-workflow": "dist/index.js",
     "cursor-prompt-engineer-local": "dist/index.js"
   },
   "scripts": {
