@@ -10,7 +10,7 @@ import { enhanced } from "./workflows/enhanced.js";
 import fs from "node:fs";
 import path from "node:path";
 
-export const SERVER_NAME = "cursor-prompt-engineer-local";
+export const SERVER_NAME = "prompt-engineer-workflow";
 export const SERVER_VERSION = "1.3.0";
 export const MAX_RULE_FILE_CHARS = 50_000;
 export const MAX_RULE_TOTAL_CHARS = 120_000;
@@ -273,9 +273,9 @@ type DelegationPackParts = {
 };
 
 export function buildDelegationPack(parts: DelegationPackParts): string {
-  return `# Local Prompt Engineer — Cursor completes this
+  return `# Prompt Engineer Workflow
 
-> No external API is called. Cursor's chat model executes this pack in-thread.
+> The server makes no external API calls. The calling agent uses these instructions in the current conversation.
 
 ## Required next steps
 
@@ -345,7 +345,7 @@ function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
   const rules = readProjectRules(root, useEnhanced ? targets : undefined);
   payload.hasProjectRules = rules.section.trim().length > 0;
   const nextSteps = `${workflow.introduction}\n${gates}`;
-  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.${args.profile === "auto" ? "\n\n" + reissueInstructions : ""}
+  const system = `You are an expert prompt engineer for AI coding tasks.${args.profile === "auto" ? "\n\n" + reissueInstructions : ""}
 
 For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
 
@@ -359,7 +359,7 @@ Also:
 - End Part A with a Goal section restating the original requirements. Keep Gate 0 outside the rewritten prompt.`;
   let user = `${rawTask}
 
-Rewrite it as an optimal self-contained three-phase plan-build prompt for Cursor AI. Programming language: ${args.language}.
+Rewrite it as an optimal self-contained three-phase plan-build prompt for the calling agent. Programming language: ${args.language}.
 
 The rewritten prompt must:
 - Preserve all original requirements, constraints, and success criteria.
@@ -370,7 +370,7 @@ ${workflow.requirements}
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
 
   if (payload.hasProjectRules) {
-    user += `\n\n## Project Cursor rules
+    user += `\n\n## Project rules
 
 Align the rewritten workflow with these project rules:
 
@@ -412,7 +412,7 @@ ${APPROVAL_RULE}
 Do not implement until confirmed. This is a single run gate.`
     : `Output the improved prompt only. No preamble. Do not wrap the entire rewrite in a markdown code fence.
 Do not implement. Do not run plan-build. Do not search the codebase unless the raw prompt explicitly asks for it.`;
-  const system = `You are an expert prompt engineer for code-related AI tasks in Cursor.
+  const system = `You are an expert prompt engineer for AI coding tasks.
 
 Every rewritten prompt must:
 1. Preserve the user's goal, constraints, and success criteria.
@@ -423,7 +423,7 @@ Every rewritten prompt must:
 
 ${args.prompt}
 
-Format this into an optimal self-contained coding prompt for Cursor AI. Programming language: ${args.language}.`;
+Format this into an optimal self-contained coding prompt for the calling agent. Programming language: ${args.language}.`;
 
   return {
     nextSteps,
@@ -452,7 +452,7 @@ function buildStoryScopeReviewParts(args: StoryScopeReviewArgs): DelegationPackP
 Inspect the project read-only. The only file you may write is the assessment at docs/stories/YYYY-MM-DD-<story-slug>.md.
 Stop and ask the user to pick a slice number or keep the story whole.
 Do not call plan-build and do not implement.`;
-  const system = `You are a story-scope reviewer for code-related work in Cursor.
+  const system = `You are a story-scope reviewer for coding tasks.
 Follow the bundled skill exactly.
 
 ## Bundled skill
@@ -467,7 +467,7 @@ Programming language context: ${args.language}.
 Determine whether the story should remain whole or be split into smaller vertical slices. Save only the assessment, then wait for the user to choose a slice number or keep the story whole. Do not plan or implement.`;
 
   if (hasProjectRules) {
-    user += `\n\n## Project Cursor rules
+    user += `\n\n## Project rules
 
 Apply these project rules during the assessment:
 
@@ -612,7 +612,7 @@ export function createServer(): McpServer {
     {
       title: "Rewrite Plan Build Workflow",
       description:
-        "Rewrite into a Research → Plan → Execute sub-agent workflow with human gates. Loads project Cursor rules from project_root.",
+        "Rewrite into a Research → Plan → Execute sub-agent workflow with human gates. Loads project rules from project_root.",
       inputSchema: planBuildSchema,
       outputSchema: planBuildOutputSchema,
     },
@@ -636,7 +636,7 @@ export function createServer(): McpServer {
     {
       title: "Story Scope Review",
       description:
-        "Assess whether to split a story. Cursor saves only the assessment under docs/stories/ and waits for scope selection.",
+        "Assess whether to split a story. The calling agent saves only the assessment under docs/stories/ and waits for scope selection.",
       inputSchema: toolInput({
         story: nonBlank.describe("Raw user story"),
         language: codingTaskSchema.language,

@@ -1,3 +1,4 @@
+import { normalizePackBranding } from "./pack-branding.ts";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -179,7 +180,10 @@ export function validateWorkflows(records: WorkflowRecord[], side: Failure["side
     if (!matrix.some(call => key(call) === id)) checker(record)("matrix.extra", false, true);
     else if (byKey.has(id)) checker(record)("matrix.duplicate", false, true);
     else byKey.set(id, { ...record,
-      text: normalizeWorkflowText(record.text, path.resolve(fixtures, record.input.fixture)),
+      text: normalizePackBranding(
+        normalizeWorkflowText(record.text, path.resolve(fixtures, record.input.fixture)),
+        record.input.prompt, record.input.language,
+      ),
     });
   }
   const validated = matrix.flatMap(call => {

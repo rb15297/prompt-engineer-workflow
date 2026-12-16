@@ -85,10 +85,17 @@ test("all five tools advertise required payload fields and matching alias schema
   assert.deepEqual(byName.rpbw.outputSchema, byName.rewrite_plan_build_workflow.outputSchema);
 });
 
-test("manifest, lockfile and compiled server agree on the release version", async (t) => {
+test("manifest, lockfile and compiled server agree on the server identity and release version", async (t) => {
   const client = await startServer(t);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  assert.equal(pkg.name, "prompt-engineer-workflow");
+  assert.equal(lock.name, pkg.name);
+  assert.equal(lock.packages[""].name, pkg.name);
+  assert.deepEqual(pkg.bin, {
+    "prompt-engineer-workflow": "dist/index.js",
+  });
+  assert.deepEqual(lock.packages[""].bin, pkg.bin);
   assert.equal(pkg.version, "1.3.0");
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[""].version, pkg.version);
@@ -162,7 +169,9 @@ test("only rule-aware tools accept target_paths and report whether rules were em
     assert.equal(all.payload.hasProjectRules, true);
     assert.deepEqual(await call(client, name, { ...args, target_paths: ["docs/new.md"] }), all);
     const filtered = await call(client, name, { ...args, target_paths: ["src/app.ts"] });
-    assert.doesNotMatch(filtered.text, /DOC-RULE|## Project Cursor rules|No project rules found/);
+    assert.doesNotMatch(filtered.text, /DOC-RULE|No project rules found/);
+    const userSection = filtered.text.split("\n## User\n").at(-1)!;
+    assert.doesNotMatch(userSection, /\n## Project rules\n/);
     assert.match(filtered.text, /doc\.mdc.*target/i);
     assert.equal(filtered.payload.hasProjectRules, false);
   }
@@ -204,14 +213,15 @@ test("invalid requests return tool errors and leave the server ready for the nex
   await call(client, "rpbw", plan);
 });
 
-test("a symlinked npm executable answers initialization", {
+test("the symlinked workflow executable answers initialization", {
   skip: process.platform === "win32" && "Windows npm uses command shims",
 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-bin-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const bin = path.join(dir, "cursor-prompt-engineer-local");
+  const bin = path.join(dir, "prompt-engineer-workflow");
   fs.symlinkSync(entry, bin);
   const client = await startServer(t, bin);
+  assert.equal(client.getServerVersion()?.name, "prompt-engineer-workflow");
   assert.equal((await client.listTools()).tools.length, 5);
 });
 
@@ -289,7 +299,7 @@ test("Auto makes independent choices on both names and leaves every gate intact"
       assert.match(instructions, /Ask only.*Standard for bounded edits or Enhanced for extra verification\?.*stop and wait.*"yes" or "go" leaves the choice unresolved/);
       assert.match(instructions, /Do not rewrite, split the task, research, plan or implement/);
       assert.doesNotMatch(instructions, /Reply yes or go|Auto selected|## Phase|baseline checks|focused question|Part B:/);
-      assert.doesNotMatch(user, /Project Cursor rules|Rules loader notes|comparison project rule/);
+      assert.doesNotMatch(user, /Project rules|Rules loader notes|comparison project rule/);
       continue;
     }
     const steps = instructions.split("\n## System\n")[0];

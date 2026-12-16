@@ -1,10 +1,10 @@
-# Cursor Prompt Engineer Local
+# Prompt Engineer Workflow
 
-A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for Cursor. It packages coding requests, project rules and workflow instructions into prompts. Cursor's chat model performs the work in the current conversation. The server uses stdio and makes no external LLM calls.
+A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for AI coding clients. It packages coding requests, project rules and workflow instructions into prompts. The calling agent performs the work in the current conversation. The server uses stdio and makes no external LLM calls.
 
 ## Choose a workflow
 
-Use one local installation and one MCP configuration. The bundled Cursor skills remove only the initial shortcut and separator and send the task to `rpbw`.
+Use one local installation and one MCP configuration. The bundled skills remove only the initial shortcut and separator and send the task to `rpbw`.
 
 | Shortcut | Profile | Best fit |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Use one local installation and one MCP configuration. The bundled Cursor skills 
 
 Both workflows keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs.
 
-Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, Cursor asks for one without calling a tool. Plain `RPBW` always selects Standard, even for migrations. For example, `RPBW AUTO is the label to replace.` sends `AUTO is the label to replace.` unchanged. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
+Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, the agent asks for one without calling a tool. Plain `RPBW` always selects Standard, even for migrations. For example, `RPBW AUTO is the label to replace.` sends `AUTO is the label to replace.` unchanged. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
 
 **Upgrading for Auto** — Rebuild and reload the server. The installer preserves existing skills, so [manually merge](#optional-cursor-skills) the updated `rpbw` and `rpbw-handoff` instructions. Check that the tool's advertised `profile` enum includes `"auto"` before requesting Auto. If missing or rejected, stop and request an upgrade or an explicit supported alternative. Never silently retry with another profile or omit the field.
 
@@ -33,17 +33,17 @@ Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow`. Send 
 
 ### How Auto chooses
 
-The selector matches the request against a narrow local English grammar. It recognizes certain bounded text edits (Standard) and coordinated migrations such as the example above (Enhanced). It does no repository research or story splitting. Unfamiliar phrasing, other languages and mixed tasks can require a choice. For `Improve invoice export.`, Cursor asks only this question and waits.
+The selector matches the request against a narrow local English grammar. It recognizes certain bounded text edits (Standard) and coordinated migrations such as the example above (Enhanced). It does no repository research or story splitting. Unfamiliar phrasing, other languages and mixed tasks can require a choice. For `Improve invoice export.`, the agent asks only this question and waits.
 
 > Which profile should I use, Standard for bounded edits or Enhanced for extra verification?
 
-Until you choose, there is no rewrite or Gate 0. Even `yes` or `go` leaves the choice pending. Once resolved, Cursor follows the selected workflow, including any Enhanced product clarification. Inside Part A of the rewrite, before Gate 0, it shows the profile, reason and option to switch. For example, “Auto selected Enhanced. The migration requires coordination across components or systems. You can switch to Standard before research.”
+Until you choose, there is no rewrite or Gate 0. Even `yes` or `go` leaves the choice pending. Once resolved, the agent follows the selected workflow, including any Enhanced product clarification. Inside Part A of the rewrite, before Gate 0, it shows the profile, reason and option to switch. For example, “Auto selected Enhanced. The migration requires coordination across components or systems. You can switch to Standard before research.”
 
 To override before approving Gate 0, say “Use Standard” or “Use Enhanced”. The server keeps no state. For an explicit choice or override, the client discards the old pack and reissues the same call with only `profile` changed to `"standard"` or `"enhanced"`. Preserve the original `prompt`, `language`, `project_root` and complete `target_paths` if supplied. Use the regenerated instructions and project rules. Keep clarifications separate and apply them to the new rewrite. In Part A, explain that the user chose the profile and offer the alternative again. Require fresh Gate 0 approval. Selection, clarification and override never approve a gate or start a phase, even with `yes` or `go`.
 
 ## Install and build
 
-Use Node.js 22 or newer and a version of Cursor with MCP support. For structured tool results, v1.3 uses `@modelcontextprotocol/sdk` 1.30.0 or later in the 1.x series and Zod 3.25.76 or later in the 3.x series. `npm ci` installs the tested versions. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
+Use Node.js 22 or newer and a client that supports local MCP servers over stdio. `npm ci` installs the tested dependencies. The test matrix covers Node 22 and 24 on Windows and Ubuntu.
 
 From the repository root, run these commands in PowerShell.
 
@@ -56,14 +56,16 @@ node -p "JSON.stringify(require('node:path').resolve('dist/index.js'))"
 
 The final command prints the absolute path with JSON quoting and escaping. Keep the compiled server with its adjacent project files, including the `skills/` folder.
 
-## Connect Cursor
+## Connect an MCP client
+
+Configure your client to launch the server with `node` and the absolute path to `dist/index.js`. The example below uses Cursor’s configuration format.
 
 Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macOS or Linux. Merge the entry below into the existing `mcpServers` object. Replace the entire quoted example path with the output of the previous command.
 
 ```json
 {
   "mcpServers": {
-    "cursor-prompt-engineer-local": {
+    "prompt-engineer-workflow": {
       "command": "node",
       "args": ["C:\\projects\\prompt-engineer-workflow\\dist\\index.js"]
     }
@@ -71,9 +73,11 @@ Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macO
 }
 ```
 
-Reload MCP or restart Cursor. Check that the server is connected and lists all four tools. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
+Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
 
 To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
+
+The npm package, executable and MCP server identity are `prompt-engineer-workflow`. Update configurations that invoke the previous executable to use `prompt-engineer-workflow`. Configurations that launch `dist/index.js` can keep their current command and registration key.
 
 ## Optional Cursor skills
 
@@ -107,7 +111,7 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | Tool | Use it when | Inputs |
 | --- | --- | --- |
 | `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
-| `story_scope_review` | The request may need splitting. Cursor scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
+| `story_scope_review` | The request may need splitting. The agent scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
 | `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile` and `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 | `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
@@ -126,7 +130,7 @@ Root files, `alwaysApply: true` rules, plain Markdown and rules with missing, am
 
 ### Try the workflow
 
-With the skills installed, try this in Cursor.
+With the skills installed, try this with your MCP client.
 
 ```text
 RPBW: Add CSV export to the reports page. Preserve active filters and test the exported rows.
@@ -134,43 +138,43 @@ RPBW: Add CSV export to the reports page. Preserve active filters and test the e
 
 For broad stories, run `story_scope_review` first and choose a slice or keep the story whole. Choosing a scope grants no phase approval.
 
-Standard goes straight to the rewrite and Gate 0. Enhanced goes straight to the rewrite and Gate 0 when the request is clear. If Cursor cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. Cursor incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
+Standard goes straight to the rewrite and Gate 0. Enhanced goes straight to the rewrite and Gate 0 when the request is clear. If the agent cannot infer a material product choice that only you can make, it asks a focused question and waits. For example, should the CSV include hidden columns? Even a `yes` or `go` answer only clarifies the request. The agent incorporates your answer into the rewrite and waits for fresh approval at Gate 0. It checks repository facts such as the location of the CSV formatter during approved research.
 
-| When Cursor stops | What your next approval authorizes |
+| When the agent stops | What your next approval authorizes |
 | --- | --- |
 | Gate 0, after showing the rewrite | Read-only research |
 | Gate 1, after summarizing the findings | Writing the plan |
 | Gate 2, after saving the plan and resolving every open decision | Implementation, reviews and verification |
 
-Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct Cursor to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
+Reply with just `yes` or `go` at each gate. Case and surrounding whitespace do not matter. Approval applies only to the current gate. The prompts instruct the agent to pause. The MCP server stores no approval state and cannot enforce the pauses itself.
 
 ### Reading the Enhanced plan
 
-**Research context** records the starting revision, baseline commands, outcomes and existing failures. Cursor runs feasible read-only checks during research and marks each unrun check `not run` with a reason. Checks that write files wait until authorized after Gate 2, before implementation edits.
+**Research context** records the starting revision, baseline commands, outcomes and existing failures. The agent runs feasible read-only checks during research and marks each unrun check `not run` with a reason. Checks that write files wait until authorized after Gate 2, before implementation edits.
 
-**Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. Cursor updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
+**Acceptance criteria** preserves your wording and approved clarifications. In the CSV example, export, filter preservation and tests for the exported rows each get a separate ID, task and check. The agent updates each row with results and evidence as it runs checks. Checked tasks alone do not prove completion.
 
 ### How Enhanced verifies the work
 
-After each task, Cursor runs the build and tests, then checks spec compliance and code quality in separate reviews. If the CSV filter test passed at baseline and now fails, Cursor reports the failure immediately, pauses dependent work and investigates a possible regression. A matching baseline failure remains an open issue. Missing tools or access can block verification.
+After each task, the agent runs the build and tests, then checks spec compliance and code quality in separate reviews. If the CSV filter test passed at baseline and now fails, the agent reports the failure immediately, pauses dependent work and investigates a possible regression. A matching baseline failure remains an open issue. Missing tools or access can block verification.
 
-Cursor keeps tests intact, repairs only within scope and reruns affected checks and reviews before resuming. It asks you about scope changes or tradeoffs immediately. After two unsuccessful attempts to fix the same failure, it stops and shows you both attempts, outputs and impact.
+The agent keeps tests intact, repairs only within scope and reruns affected checks and reviews before resuming. It asks you about scope changes or tradeoffs immediately. After two unsuccessful attempts to fix the same failure, it stops and shows you both attempts, outputs and impact.
 
-Before the PR summary, Cursor reruns every acceptance command. Once all pass, a fresh independent reviewer compares your original request and approved decisions with the diff, check results and each Acceptance criteria row. This catches requirements dropped from the plan. Missing or stale evidence and unresolved findings block completion. Fixes require fresh checks and another review.
+Before the PR summary, the agent reruns every acceptance command. Once all pass, a fresh independent reviewer compares your original request and approved decisions with the diff, check results and each Acceptance criteria row. This catches requirements dropped from the plan. Missing or stale evidence and unresolved findings block completion. Fixes require fresh checks and another review.
 
 ### Pause and resume
 
-The plan suggests where to split work. Sizing alone creates no file. Ask Cursor to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask Cursor to resume from the saved path.
+The plan suggests where to split work. Sizing alone creates no file. Ask the agent to “Hand off the CSV export to a fresh chat” to save a checkpoint. In the new chat, ask the agent to resume from the saved path.
 
 Record only the final profile (`standard` or `enhanced`) in the plan and any requested checkpoint. Resume without reclassification. A profile change after approval requires a fresh workflow and approvals. For every Auto handoff before Gate 0 approval, preserve the original inputs and separate clarifications. If the choice is pending, record the question and no approval. Resume at that question before any repository checks.
 
 Standard uses a short handoff. An Enhanced checkpoint records the branch and SHA, working changes, approved gates and plan revision, completed tasks, pending checks and reviews, evidence with its tested revision, blockers and one exact next action. Before a plan exists, it records the request, available findings and pending gate. Open decisions still block Gate 2 and implementation.
 
-On resume, Cursor compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
+On resume, the agent compares status, diffs and commits with plan checkboxes, evidence and approvals. If the branch moved or there are unexpected local changes, it preserves your work and reports material discrepancies before editing. Routine checkbox and evidence updates keep verified approvals intact. A scope change, a new tradeoff or an uncertain approval requires fresh approval at the affected gate.
 
 ### Generated artifacts
 
-Cursor saves artifacts in the target project.
+The agent saves artifacts in the target project.
 
 | Artifact | Path |
 | --- | --- |
@@ -189,7 +193,7 @@ RPBW-RESUME: docs/handoffs/2026-12-15-v2.0-profile-selection.md
 
 That checkpoint is before Gate 0. It contains prior-slice results and zero approvals for the new work. A plain `RPBW Resume …` invocation continues to select Standard. Natural-language requests to resume a handoff also use the handoff skill.
 
-Rebuild and reload the server and look for `rpbw_resume` in its tool list. The installer preserves customized copies. Compare the installed `rpbw` and `rpbw-handoff` skills with the bundled versions to apply the new routing. If the tool is unavailable, Cursor reports that and uses the manual handoff instructions.
+Rebuild and reload the server and look for `rpbw_resume` in its tool list. The installer preserves customized copies. Compare the installed `rpbw` and `rpbw-handoff` skills with the bundled versions to apply the new routing. If the tool is unavailable, the agent reports that and uses the manual handoff instructions.
 
 A direct call for a pre-research checkpoint needs only these facts.
 
@@ -206,7 +210,7 @@ A direct call for a pre-research checkpoint needs only these facts.
 }
 ```
 
-The version 1 result has workflow `rpbw_resume` and returns exactly one `nextAction`. Here it returns `{"kind":"gate","gate":0}`. If a verified execution checkpoint has passed the checks for task T2 and needs its specification review, the action is `{"kind":"spec_review","taskId":"T2"}`. A checkpoint that claims Gate 2 without corroboration returns a blocker such as `{"kind":"blocked","reason":"approval_unknown","gate":2}`. An unresolved Auto checkpoint with `"profile":"pending"` returns `choose_profile`. Cursor asks the original pending question and keeps its original inputs and clarifications. A bare yes or go leaves this choice pending.
+The version 1 result has workflow `rpbw_resume` and returns exactly one `nextAction`. Here it returns `{"kind":"gate","gate":0}`. If a verified execution checkpoint has passed the checks for task T2 and needs its specification review, the action is `{"kind":"spec_review","taskId":"T2"}`. A checkpoint that claims Gate 2 without corroboration returns a blocker such as `{"kind":"blocked","reason":"approval_unknown","gate":2}`. An unresolved Auto checkpoint with `"profile":"pending"` returns `choose_profile`. The agent asks the original pending question and keeps its original inputs and clarifications. A bare yes or go leaves this choice pending.
 
 Supply current facts only from authorized inspection. The server compares the recorded snapshot and plan with current observations and checks the order of pending tasks and reviews. It accepts no file paths or commands and cannot authenticate user replies. Establish each approval separately from chat evidence for this workflow. Use the exact approved plan revision for Gate 2 and inspect changes before continuing. A blocked result calls for reconciliation or fresh approval as indicated. See the [handoff skill](skills/rpbw-handoff/SKILL.md#incoming-handoff) for the manual steps. Direct clients can discover the field schema through `listTools()`. See the [resume plan](docs/plans/2026-12-15-resume-workflow.md) for field meanings.
 
@@ -258,7 +262,7 @@ node --import tsx tests/compare-workflows.ts "$baseline" "$candidate" > ../compa
 
 Keep both checkouts clean, including untracked files. To check repeatability, rerun the last command with `../repeat.json` and compare the files. The script normalizes CRLF and known fixture roots in loader notes while preserving paths in user examples.
 
-The JSON report identifies both Git revisions and server versions. Its 36 `comparisons` cover six cases, three profile inputs (Standard, Enhanced and omitted) and both tool names. Each pair records the input, observed profile, preserved requirements, gates, selected rules, emitted text and structured metadata.
+The JSON report identifies both Git revisions and server versions. The comparison normalizes the fixed branding changes so it can compare against older servers. Its 36 `comparisons` cover six cases, three profile inputs (Standard, Enhanced and omitted) and both tool names. Each pair records the input, observed profile, preserved requirements, gates, selected rules, emitted text and structured metadata.
 
 Exit code `0` means all checks passed. For `1`, inspect `failures` for the case, tool, profile, side, assertion and expected and actual values. For `2`, read stderr to diagnose invalid inputs, stale builds or incomplete capture.
 
@@ -268,7 +272,7 @@ To verify detection, run the following test from the candidate root. It removes 
 node --import tsx --test --test-name-pattern="detects missing Gate 2" tests/workflow-comparison.test.ts
 ```
 
-These checks measure MCP output only. For an optional Cursor trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved model behavior unverified.
+These checks measure MCP output only. For an optional live client trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved agent behavior unverified.
 
 ## Planning v2.0
 

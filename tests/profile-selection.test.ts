@@ -74,7 +74,7 @@ test("the direct builder validates Auto before clarification and never discovers
   assert.deepEqual(exists.mock.calls.map(call => call.arguments[0]), [fixture]);
   assert.equal(read.mock.callCount(), 0);
   assert.match(pack, /Standard for bounded edits or Enhanced for extra verification/);
-  assert.doesNotMatch(pack, /Project Cursor rules|Rules loader notes|Reply yes or go|## Phase/);
+  assert.doesNotMatch(pack, /Project rules|Rules loader notes|Reply yes or go|## Phase/);
 });
 
 test("Auto changes only profile guidance in a resolved pack", () => {

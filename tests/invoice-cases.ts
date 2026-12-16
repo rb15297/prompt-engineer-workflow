@@ -31,7 +31,7 @@ function inspectWorkflow(text: string, prompt: string) {
   for (const [name, phrase] of Object.entries(requirements)) {
     assert.ok(echo.includes(phrase), name);
   }
-  const rules = user.split("\n## Project Cursor rules\n")[1].split("\nBEGIN_PAYLOAD_JSON")[0].trim();
+  const rules = user.split(/\n## Project (?:Cursor )?rules\n/)[1].split("\nBEGIN_PAYLOAD_JSON")[0].trim();
   assert.ok(rules.endsWith("### AGENTS.md\n\n" + rule));
   assert.match(steps, /Gate 0: Reply yes or go to begin read-only research/);
   assert.match(steps, /new user message containing only yes or go.*current gate only/);
@@ -97,7 +97,7 @@ export async function captureInvoice(entry: string, version: "v1.1" | "candidate
     const on = await call("rewrite_coding_prompt", { ...task, confirm_before_run: true }, "prompt_rewrite_run_gate");
     assert.deepEqual(plain.result, off.result);
     for (const { text } of [off, on]) {
-      assert.doesNotMatch(text, /Gate [012]|Phase [123]|Project Cursor rules|AGENTS\.md/i);
+      assert.doesNotMatch(text, /Gate [012]|Phase [123]|Project (?:Cursor )?rules|AGENTS\.md/i);
     }
     assert.doesNotMatch(off.text, /yes or go/i);
     assert.match(on.text, /Reply yes or go to implement this prompt/);

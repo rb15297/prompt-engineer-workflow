@@ -21,7 +21,7 @@ test("buildDelegationPack includes markers and sections", () => {
     user: "USER",
     payload: { version: 3, workflow: "prompt_rewrite_only" },
   });
-  assert.match(text, /Local Prompt Engineer/i);
+  assert.match(text, /^# Prompt Engineer Workflow/m);
   assert.match(text, /no external API/i);
   assert.match(text, /Do the thing/);
   assert.match(text, /SYSTEM/);
@@ -93,7 +93,7 @@ test("plan build pack embeds three-phase workflow and gate 0", () => {
   assert.match(text, /docs\/plans\//);
   assert.match(text, /docs\/pr\//);
   assert.match(text, /Add dark mode toggle/);
-  assert.match(text, /\.cursorrules|Project Cursor rules/i);
+  assert.match(text, /\.cursorrules|Project rules/i);
 });
 
 test("story scope pack uses version 1 workflow and skill name", () => {
