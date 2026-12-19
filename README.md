@@ -73,7 +73,7 @@ Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macO
 }
 ```
 
-Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
+Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `review_plan`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
 
 To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
 
@@ -96,7 +96,7 @@ The script copies each missing `SKILL.md` into its own folder under `~/.cursor/s
 
 ```powershell
 $installed = Join-Path $HOME '.cursor/skills'
-foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review') {
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan') {
     $file = Join-Path $installed "$name/SKILL.md"
     if (Test-Path -LiteralPath $file) {
         git diff --no-index -- "$file" "skills/$name/SKILL.md"
@@ -115,6 +115,7 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile` and `target_paths` |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 | `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
+| `review_plan` | You want an opt-in, read-only review of a plan against the original request before Gate 2. | `request`, `plan`, `language`, optional `clarifications`, `project_root`, `target_paths` |
 
 For tools that rewrite or assess a new request, supply nonblank text for the request and language. If a tool requests `project_root`, use the absolute path of the open project. For those tools, the server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
 
@@ -214,6 +215,42 @@ The version 1 result has workflow `rpbw_resume` and returns exactly one `nextAct
 
 Supply current facts only from authorized inspection. The server compares the recorded snapshot and plan with current observations and checks the order of pending tasks and reviews. It accepts no file paths or commands and cannot authenticate user replies. Establish each approval separately from chat evidence for this workflow. Use the exact approved plan revision for Gate 2 and inspect changes before continuing. A blocked result calls for reconciliation or fresh approval as indicated. See the [handoff skill](skills/rpbw-handoff/SKILL.md#incoming-handoff) for the manual steps. Direct clients can discover the field schema through `listTools()`. See the [resume plan](docs/plans/2026-12-15-resume-workflow.md) for field meanings.
 
+### Review a plan before Gate 2
+
+Use the opt-in `RPBW-REVIEW-PLAN:` shortcut (or explicitly ask to review a plan before Gate 2) to run a read-only check through the `review-plan` skill.
+
+```text
+RPBW-REVIEW-PLAN: docs/plans/2026-12-19-csv-export.md
+```
+
+Plain `RPBW Review …` continues to select Standard, and plan reviews never run automatically. The skill acts as a thin orchestration layer: Cursor resolves any workspace file paths read-only and sends inline text to `review_plan`. The server never reads request or plan artifact files from disk, makes no external LLM calls and keeps no persistent state.
+
+Direct MCP callers pass inline `request`, `plan` and `language`, plus optional `clarifications`, `project_root` and `target_paths`. Supply `project_root` (and optional `target_paths` when every file in scope is already known) only to include existing project rules.
+
+```json
+{
+  "request": "Add CSV export for all filtered pages and test exported rows.",
+  "plan": "# Plan\n...",
+  "language": "TypeScript",
+  "clarifications": "Exclude hidden columns.",
+  "project_root": "C:\\Projects\\MyApp"
+}
+```
+
+Inline size limits are enforced **without silent truncation** — oversized inputs return a validation error instead of dropping text:
+
+- `request`: 32,000 characters
+- `plan`: 120,000 characters
+- `clarifications`: 32,000 characters
+- `language`: 100 characters
+- Combined inline total (`request` + `plan` + optional `clarifications`): 160,000 characters
+
+The tool uses a hybrid model. On the server, deterministic validation and structural checks inspect Standard and Enhanced plans, reuse Enhanced requirement IDs (such as `R01`) when present and emit zero keyword quality scores. In Cursor, the calling agent performs an independent semantic evaluation across six dimensions — **Completeness**, **Correctness**, **Scope**, **Verification**, **Dependencies** and **Decisions** — treating the original request and approved clarifications as authoritative.
+
+Findings are ordered by impact (`blocking`, `major`, `minor`, `suggestion`) and record the affected requirement, plan section, supporting evidence and proposed correction, followed by one overall recommendation (`ready`, `needs_revision` or `blocked`). The review is strictly read-only: even a `ready` recommendation never modifies the plan or grants Gate 2 approval.
+
+**Upgrading for plan review** — Rebuild and reload the server, confirm `review_plan` is advertised, run the skill installer to add `review-plan` and [manually merge](#optional-cursor-skills) the updated `rpbw` skill routing for `RPBW-REVIEW-PLAN:`.
+
 ## MCP tool results
 
 Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
@@ -225,6 +262,8 @@ On success, `content[0].text` contains the instructions and `structuredContent` 
 | `rewrite_coding_prompt` | 3 | `prompt_rewrite_only` or `prompt_rewrite_run_gate` | None |
 | `rewrite_plan_build_workflow`, `rpbw` | 3 | `sub_agent_three_phase` | `hasProjectRules` |
 | `story_scope_review` | 1 | `story_scope_review` | `hasProjectRules`, original `story`, `skillName` set to `story-scope-review` |
+| `rpbw_resume` | 1 | `rpbw_resume` | `profile`, `phase`, `status`, `discrepancies`, `nextAction` |
+| `review_plan` | 1 | `review_plan` | `skillName` set to `review-plan`, `hasProjectRules`, `hasClarifications`, `readOnly`, `grantsGate2Approval`, `planFormat`, `requirementIds`, `structuralChecks` |
 
 `hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
 
@@ -276,7 +315,7 @@ These checks measure MCP output only. For an optional live client trial, record 
 
 ## Planning v2.0
 
-The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records its starting point.
+The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool) and Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
 
 ## License
 

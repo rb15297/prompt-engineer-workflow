@@ -132,3 +132,49 @@ test("the resume skill checks authority and evidence before dependent work", () 
   assert.match(handoff, /prerequisite run IDs/);
   assert.match(handoff, /single returned.*nextAction.*blocker stops dependent work/);
 });
+
+test("bundled review-plan skill defines opt-in thin orchestration and evaluation contract", () => {
+  const skill = loadBundledSkill("review-plan", repoRoot).replaceAll("\r\n", "\n");
+  assert.match(skill, /^---\nname: review-plan\ndescription: /);
+  assert.match(skill, /RPBW-REVIEW-PLAN:/);
+  assert.match(skill, /thin orchestration layer.*`review_plan`/i);
+  assert.match(skill, /Resolve inputs read-only[\s\S]*original user request[\s\S]*clarifications[\s\S]*complete plan text/i);
+  assert.match(skill, /Never ask the MCP server to read plan or request files from disk/i);
+  assert.match(skill, /`review_plan` is unavailable[\s\S]*report that explicitly[\s\S]*server rebuild or reload[\s\S]*instead of silently switching/i);
+  assert.match(skill, /Oversized inline inputs are rejected.*rather than silently truncated/i);
+
+  for (const dimension of [
+    "Completeness",
+    "Correctness",
+    "Scope",
+    "Verification",
+    "Dependencies",
+    "Decisions",
+  ]) {
+    assert.match(skill, new RegExp(`\\*\\*${dimension}\\*\\*`));
+  }
+  assert.match(skill, /original request.*authoritative/i);
+  assert.match(skill, /Reuse Enhanced requirement IDs.*`R01`/i);
+
+  assert.match(skill, /`blocking`.*`major`.*`minor`.*`suggestion`/);
+  assert.match(skill, /Affected requirement/i);
+  assert.match(skill, /Plan section/i);
+  assert.match(skill, /Supporting evidence/i);
+  assert.match(skill, /Proposed correction/i);
+  assert.match(skill, /`ready`.*`needs_revision`.*`blocked`/);
+
+  assert.match(skill, /export all filtered pages.*exports only the visible page.*`blocking` scope mismatch/i);
+  assert.match(skill, /complete.*no real defects.*`ready` with zero invented findings/i);
+
+  assert.match(skill, /Do \*\*not\*\* edit the plan, modify repository files, start implementation.*grant Gate 2 approval/i);
+  assert.match(skill, /favorable `ready`.*leaves Gate 2 strictly with the user.*`yes` or `go`/i);
+});
+
+test("rpbw routes RPBW-REVIEW-PLAN: to review-plan before plain RPBW", () => {
+  const routing = loadBundledSkill("rpbw", repoRoot);
+  assert.match(routing, /RPBW-REVIEW-PLAN:.*review-plan.*plain `RPBW Review …` still selects Standard/);
+  const reviewDeferralIndex = routing.indexOf("Defer the literal `RPBW-REVIEW-PLAN:`");
+  const plainRpbwIndex = routing.indexOf("Plain `RPBW`");
+  assert.ok(reviewDeferralIndex !== -1 && plainRpbwIndex !== -1 && reviewDeferralIndex < plainRpbwIndex);
+  assert.match(routing, /read-only review of an existing plan before Gate 2: use `review-plan` \(`RPBW-REVIEW-PLAN:`\)/);
+});
