@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildDelegationPack,
   buildPlanBuildPack,
+  buildReviewPlanPack,
   buildRewriteCodingPromptPack,
   buildStoryScopeReviewPack,
 } from "../index.ts";
@@ -291,4 +292,81 @@ test("story review permits just the assessment and stops for scope selection", (
   assert.match(steps, /do not call plan-build and do not implement/i);
   assert.doesNotMatch(steps, /clarification|focused question|Gate 0/i);
   assert.doesNotMatch(pack, /prompt-rewrite-run-confirm/);
+});
+
+test("review-plan pack uses version 1 delegation framing and read-only Gate 2 payload flags", () => {
+  const text = buildReviewPlanPack({
+    request: "Export all filtered invoice rows across pages in the current sort order.",
+    plan: "# Plan\n\n## Goal\n\nExport filtered invoices.\n",
+    language: "TypeScript",
+  });
+  assert.match(text, /^# Prompt Engineer Workflow/m);
+  assert.match(text, /no external API/i);
+  const [begin, json, end] = text.split("\n").slice(-3);
+  assert.equal(begin, "BEGIN_PAYLOAD_JSON");
+  assert.equal(end, "END_PAYLOAD_JSON");
+  const payload = JSON.parse(json);
+  assert.equal(payload.version, 1);
+  assert.equal(payload.workflow, "review_plan");
+  assert.equal(payload.skillName, "review-plan");
+  assert.equal(payload.readOnly, true);
+  assert.equal(payload.grantsGate2Approval, false);
+  assert.equal(payload.language, "TypeScript");
+});
+
+test("review-plan pack enforces six dimensions, authoritative request, calibration, schema and read-only boundary", () => {
+  const text = buildReviewPlanPack({
+    request: "Export all filtered rows across pages.",
+    plan: "## Goal\n\nExport visible page rows.\n",
+    language: "TypeScript",
+  });
+  const instructions = text.split("\n## User\n")[0];
+  for (const dimension of [
+    "Completeness",
+    "Correctness",
+    "Scope",
+    "Verification",
+    "Dependencies",
+    "Decisions",
+  ]) {
+    assert.match(instructions, new RegExp(`\\*\\*${dimension}\\*\\*`), `Missing dimension ${dimension}`);
+  }
+  assert.match(instructions, /original request[^\n]*authoritative/i);
+  assert.match(instructions, /all filtered pages[^\n]*visible page[^\n]*`blocking` scope mismatch/i);
+  assert.match(instructions, /zero invented findings|report `ready` with zero findings/i);
+  assert.match(instructions, /do not manufacture|without inventing findings/i);
+  for (const severity of ["blocking", "major", "minor", "suggestion"]) {
+    assert.match(instructions, new RegExp(`\\b${severity}\\b`));
+  }
+  for (const recommendation of ["ready", "needs_revision", "blocked"]) {
+    assert.match(instructions, new RegExp(`\\b${recommendation}\\b`));
+  }
+  assert.match(instructions, /strictly read-only/i);
+  assert.match(instructions, /do not edit the plan/i);
+  assert.match(instructions, /never grants Gate 2 approval|do NOT grant Gate 2 approval/i);
+});
+
+test("review-plan pack loads project rules only when projectRoot is provided and rejects orphan targetPaths", () => {
+  const base = {
+    request: "Add CSV export.",
+    plan: "## Goal\n\nAdd CSV export.\n",
+    language: "TypeScript",
+  };
+  const withoutRoot = buildReviewPlanPack(base);
+  const payloadWithoutRoot = JSON.parse(withoutRoot.split("\n").at(-2)!);
+  assert.equal(payloadWithoutRoot.hasProjectRules, false);
+  const userWithoutRoot = withoutRoot.split("\n## User\n").at(-1)!;
+  assert.doesNotMatch(userWithoutRoot, /## Project rules|root-cursorrules/);
+
+  const withRoot = buildReviewPlanPack({ ...base, projectRoot: fixture });
+  const payloadWithRoot = JSON.parse(withRoot.split("\n").at(-2)!);
+  assert.equal(payloadWithRoot.hasProjectRules, true);
+  const userWithRoot = withRoot.split("\n## User\n").at(-1)!;
+  assert.match(userWithRoot, /## Project rules/);
+  assert.match(userWithRoot, /root-cursorrules/);
+
+  assert.throws(
+    () => buildReviewPlanPack({ ...base, targetPaths: ["src/app.ts"] }),
+    /target_paths requires project_root/,
+  );
 });

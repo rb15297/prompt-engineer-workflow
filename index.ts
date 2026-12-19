@@ -7,6 +7,11 @@ import { reconcile, resumeInput, resumeOutput } from "./workflows/resume.js";
 import { selectProfile } from "./workflows/profile-selection.js";
 import { standard } from "./workflows/standard.js";
 import { enhanced } from "./workflows/enhanced.js";
+import {
+  buildReviewPlanSections,
+  createReviewPlanInputSchema,
+  reviewPlanOutputShape,
+} from "./workflows/review-plan.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -50,7 +55,9 @@ function readLocalFile(file: string, read: (fd: number) => string): string {
   const fd = fs.openSync(file, flags);
   try {
     const actual = fs.fstatSync(fd, { bigint: true });
-    if (!actual.isFile() || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+    // On Windows, lstatSync(..., { bigint: true }).dev can be 0n while fstatSync().dev returns the volume serial.
+    const devMatches = actual.dev === expected.dev || (process.platform === "win32" && expected.dev === 0n);
+    if (!actual.isFile() || !devMatches || actual.ino !== expected.ino) {
       throw new Error("File changed while opening it");
     }
     return read(fd);
@@ -494,6 +501,38 @@ ${rules.section}`;
   };
 }
 
+export type ReviewPlanPackArgs = {
+  request: string;
+  plan: string;
+  language: string;
+  clarifications?: string;
+  projectRoot?: string;
+  targetPaths?: string[];
+};
+
+export function buildReviewPlanPack(args: ReviewPlanPackArgs): string {
+  return buildDelegationPack(buildReviewPlanParts(args));
+}
+
+function buildReviewPlanParts(args: ReviewPlanPackArgs): DelegationPackParts {
+  if (args.targetPaths !== undefined && args.projectRoot === undefined) {
+    throw new Error("target_paths requires project_root");
+  }
+  const skill = loadBundledSkill("review-plan");
+  const projectRules =
+    args.projectRoot !== undefined
+      ? loadProjectRulesSection(args.projectRoot, args.targetPaths)
+      : undefined;
+  return buildReviewPlanSections({
+    request: args.request,
+    plan: args.plan,
+    language: args.language,
+    clarifications: args.clarifications,
+    skill,
+    projectRules,
+  });
+}
+
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
 }
@@ -682,6 +721,32 @@ export function createServer(): McpServer {
         user: "Reconcile the supplied checkpoint.",
         payload: result,
       });
+    },
+  );
+
+  server.registerTool(
+    "review_plan",
+    {
+      title: "Review Plan",
+      description:
+        "Read-only review of a plan against the original request and approved clarifications before Gate 2. Reuses Enhanced requirement IDs when present and never grants Gate 2 approval.",
+      inputSchema: createReviewPlanInputSchema(projectRootSchema, targetPathsSchema),
+      outputSchema: reviewPlanOutputShape,
+    },
+    async (args) => {
+      try {
+        const parts = buildReviewPlanParts({
+          request: args.request,
+          plan: args.plan,
+          language: args.language,
+          clarifications: args.clarifications,
+          projectRoot: args.project_root,
+          targetPaths: args.target_paths,
+        });
+        return packResult(parts);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
     },
   );
 
