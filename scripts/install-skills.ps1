@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'skills'
-foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan') {
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan', 'review-implementation') {
     $source = Join-Path $sourceRoot "$name/SKILL.md"
     $folder = Join-Path $Destination $name
     $target = Join-Path $folder 'SKILL.md'

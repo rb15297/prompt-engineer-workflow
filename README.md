@@ -73,7 +73,7 @@ Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macO
 }
 ```
 
-Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `review_plan`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
+Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `review_plan`, `review_implementation`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
 
 To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
 
@@ -96,7 +96,7 @@ The script copies each missing `SKILL.md` into its own folder under `~/.cursor/s
 
 ```powershell
 $installed = Join-Path $HOME '.cursor/skills'
-foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan') {
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan', 'review-implementation') {
     $file = Join-Path $installed "$name/SKILL.md"
     if (Test-Path -LiteralPath $file) {
         git diff --no-index -- "$file" "skills/$name/SKILL.md"
@@ -116,6 +116,7 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 | `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
 | `review_plan` | You want an opt-in, read-only review of a plan against the original request before Gate 2. | `request`, `plan`, `language`, optional `clarifications`, `project_root`, `target_paths` |
+| `review_implementation` | You want an opt-in, read-only acceptance review of completed work against the original request, approved decisions and verification evidence. | `request`, `changes`, `verification`, `language`, optional `approved_decisions`, `plan`, `tested_revision`, `current_revision`, `working_tree_dirty`, `project_root`, `target_paths` |
 
 For tools that rewrite or assess a new request, supply nonblank text for the request and language. If a tool requests `project_root`, use the absolute path of the open project. For those tools, the server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
 
@@ -251,6 +252,50 @@ Findings are ordered by impact (`blocking`, `major`, `minor`, `suggestion`) and 
 
 **Upgrading for plan review** — Rebuild and reload the server, confirm `review_plan` is advertised, run the skill installer to add `review-plan` and [manually merge](#optional-cursor-skills) the updated `rpbw` skill routing for `RPBW-REVIEW-PLAN:`.
 
+### Review completed work
+
+Use the opt-in `RPBW-REVIEW-IMPL:` shortcut (or explicitly ask to review completed implementation work) to run a read-only acceptance review through the `review-implementation` skill.
+
+```text
+RPBW-REVIEW-IMPL: Compare the CSV export implementation and test results against the original request.
+```
+
+Plain `RPBW Review …` continues to select Standard, and implementation reviews never run automatically. The skill acts as a thin orchestration layer: Cursor resolves git and workspace context read-only first — resolving abbreviated SHAs read-only where possible and keeping any ambiguous or unverifiable revision identity `unverified` — and sends inline text and metadata to `review_implementation`. The server never reads artifact files from disk, never executes git commands, makes no external LLM calls, keeps no persistent state and emits zero keyword quality scores.
+
+Direct MCP callers pass inline `request`, `changes`, `verification` and `language`, plus optional `approved_decisions`, `plan`, `tested_revision`, `current_revision`, `working_tree_dirty`, `project_root` and `target_paths`. Supply `project_root` (and optional `target_paths` when every file in scope is already known) only to include existing project rules.
+
+```json
+{
+  "request": "Add CSV export for all filtered pages and test exported rows.",
+  "changes": "Updated src/export.ts and tests/export.test.ts to export all filtered pages and test CSV escaping.",
+  "verification": "npm test -> 14 passed, 0 failed",
+  "language": "TypeScript",
+  "approved_decisions": "Exclude hidden columns.",
+  "plan": "# Plan\n...",
+  "tested_revision": "a1b2c3d4e5f678901234567890abcdef12345678",
+  "current_revision": "a1b2c3d4e5f678901234567890abcdef12345678",
+  "working_tree_dirty": false,
+  "project_root": "C:\\Projects\\MyApp"
+}
+```
+
+Inline size limits are enforced **without silent truncation** — oversized inputs return a validation error instead of dropping text:
+
+- `request`: 32,000 characters
+- `approved_decisions`: 32,000 characters
+- `changes`: 120,000 characters
+- `verification`: 64,000 characters
+- `plan`: 120,000 characters
+- `language`: 100 characters
+- `tested_revision` / `current_revision`: 128 characters each
+- Combined inline total (`request` + `approved_decisions` + `changes` + `verification` + `plan`): 240,000 characters
+
+The tool uses a hybrid model. On the server, deterministic validation, revision-currency checks (`missing_tested_revision`, `unverified_tested_revision`, `stale_tested_revision`, `unverified_dirty_tree`) and optional Enhanced `Acceptance criteria`, `Tasks` and `Open decisions` checks run before the prompt is returned. In Cursor, the calling agent performs an independent semantic acceptance review against the original request and approved decisions, classifying each requirement as `met`, `unmet` or `unverified` (explicitly distinguishing missing proof from a demonstrated failure) and catching missing tests, stale revisions and out-of-scope edits.
+
+Findings reuse Slice 4's impact ordering (`blocking`, `major`, `minor`, `suggestion`) and record the affected requirement, section, supporting evidence and proposed correction, followed by one overall recommendation (`ready`, `needs_revision` or `blocked`). The review is strictly read-only: it never edits files, never approves or ships work, never replaces required per-task spec-compliance or code-quality reviews and never upgrades a missing check to pass.
+
+**Upgrading for implementation review** — Rebuild and reload the server, confirm `review_implementation` is advertised, run the skill installer to add `review-implementation` and [manually merge](#optional-cursor-skills) the updated `rpbw` and `review-plan` skills.
+
 ## MCP tool results
 
 Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
@@ -264,6 +309,7 @@ On success, `content[0].text` contains the instructions and `structuredContent` 
 | `story_scope_review` | 1 | `story_scope_review` | `hasProjectRules`, original `story`, `skillName` set to `story-scope-review` |
 | `rpbw_resume` | 1 | `rpbw_resume` | `profile`, `phase`, `status`, `discrepancies`, `nextAction` |
 | `review_plan` | 1 | `review_plan` | `skillName` set to `review-plan`, `hasProjectRules`, `hasClarifications`, `readOnly`, `grantsGate2Approval`, `planFormat`, `requirementIds`, `structuralChecks` |
+| `review_implementation` | 1 | `review_implementation` | `skillName` set to `review-implementation`, `hasProjectRules`, `hasApprovedDecisions`, `hasPlan`, `readOnly`, `grantsApproval`, `replacesTaskReviews`, `planFormat`, `requirementIds`, `testedRevision`, `currentRevision`, `workingTreeDirty`, `revisionStatus`, `structuralChecks` |
 
 `hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
 
@@ -315,7 +361,7 @@ These checks measure MCP output only. For an optional live client trial, record 
 
 ## Planning v2.0
 
-The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool) and Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
+The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool), Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2) and Slice 5 adds [opt-in implementation acceptance review](#review-completed-work). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
 
 ## License
 

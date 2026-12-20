@@ -13,6 +13,7 @@ Match the shortcut at the start of the message. Check the distinct forms before 
 
 - Defer the literal `RPBW-RESUME:` to `rpbw-handoff`. A plain `RPBW Resume …` still selects Standard.
 - Defer the literal `RPBW-REVIEW-PLAN:` to `review-plan`. A plain `RPBW Review …` still selects Standard.
+- Defer the literal `RPBW-REVIEW-IMPL:` to `review-implementation`. A plain `RPBW Review …` still selects Standard.
 - Only the literal `RPBW-AUTO:` opts in. `RPBW-AUTO: Change only the heading from Help to Support.` requests Auto.
 - Defer `RPBW+` to `rpbw-plus`. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
 - Plain `RPBW` followed by whitespace, a colon or the end of the message always uses Standard, even for migrations. For `RPBW AUTO is the label to replace.` keep `AUTO is the label to replace.` as the prompt.
@@ -63,6 +64,7 @@ If the user asks to hand work to a new agent or fresh chat, use `rpbw-handoff` f
 
 - To resume from a handoff: use `rpbw-handoff`.
 - To run a read-only review of an existing plan before Gate 2: use `review-plan` (`RPBW-REVIEW-PLAN:`).
+- To run a read-only acceptance review of completed implementation work: use `review-implementation` (`RPBW-REVIEW-IMPL:`).
 - To size or split a large or ambiguous story: use `story-scope-review` first.
 - To improve a prompt without a research-plan-execute workflow: use the simple rewrite tool.
 - To implement directly when the user did not invoke or request plan-build.

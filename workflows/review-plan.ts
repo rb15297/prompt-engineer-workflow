@@ -174,7 +174,7 @@ const SEVERITY_RANK: Record<ReviewFindingSeverity, number> = {
   suggestion: 3,
 };
 
-type MarkdownTable = {
+export type MarkdownTable = {
   headers: string[];
   rows: string[][];
 };
@@ -192,7 +192,7 @@ export type PlanStructureInspection = {
   structuralChecks: StructuralCheck[];
 };
 
-function stripFencedCodeBlocks(markdown: string): string[] {
+export function stripFencedCodeBlocks(markdown: string): string[] {
   const rawLines = markdown.split(/\r?\n/);
   const result: string[] = [];
   let activeFence: { char: "`" | "~"; length: number } | null = null;
@@ -278,7 +278,7 @@ function isSeparatorRow(line: string): boolean {
   return cells.length >= 2 && cells.every((cell) => /^:?-+:?$/.test(cell));
 }
 
-function extractMarkdownTables(lines: string[]): MarkdownTable[] {
+export function extractMarkdownTables(lines: string[]): MarkdownTable[] {
   const tables: MarkdownTable[] = [];
   let i = 0;
 
@@ -315,7 +315,7 @@ function extractMarkdownTables(lines: string[]): MarkdownTable[] {
   return tables;
 }
 
-function normalizeHeader(header: string): string {
+export function normalizeHeader(header: string): string {
   return header
     .trim()
     .replace(/^[*_`]+|[*_`]+$/g, "")
@@ -324,7 +324,7 @@ function normalizeHeader(header: string): string {
     .toLowerCase();
 }
 
-function isBlankOrPlaceholder(value: string): boolean {
+export function isBlankOrPlaceholder(value: string): boolean {
   const normalized = value
     .trim()
     .replace(/^[*_`]+|[*_`]+$/g, "")
@@ -388,7 +388,7 @@ function isResolvedBulletItem(item: string): boolean {
   );
 }
 
-function cleanRequirementId(value: string): string {
+export function cleanRequirementId(value: string): string {
   return value.trim().replace(/^`([^`]+)`$/, "$1").trim();
 }
 

@@ -178,3 +178,70 @@ test("rpbw routes RPBW-REVIEW-PLAN: to review-plan before plain RPBW", () => {
   assert.ok(reviewDeferralIndex !== -1 && plainRpbwIndex !== -1 && reviewDeferralIndex < plainRpbwIndex);
   assert.match(routing, /read-only review of an existing plan before Gate 2: use `review-plan` \(`RPBW-REVIEW-PLAN:`\)/);
 });
+
+test("bundled review-implementation skill defines opt-in thin orchestration and acceptance contract", () => {
+  const skill = loadBundledSkill("review-implementation", repoRoot).replaceAll("\r\n", "\n");
+  assert.match(skill, /^---\nname: review-implementation\ndescription: /);
+  assert.match(skill, /RPBW-REVIEW-IMPL:/);
+  assert.match(skill, /thin orchestration layer.*`review_implementation`/i);
+  assert.match(skill, /Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`/);
+  assert.match(skill, /Never run implementation reviews automatically/i);
+  assert.match(
+    skill,
+    /Resolve inputs read-only[\s\S]*`request`[\s\S]*`approved_decisions`[\s\S]*`changes`[\s\S]*`verification`[\s\S]*`tested_revision`, `current_revision`, and `working_tree_dirty`[\s\S]*`plan`/i,
+  );
+  assert.match(
+    skill,
+    /Resolve abbreviated SHAs to full commit SHAs read-only where possible[\s\S]*ambiguous \(<7-character hex\) or unverifiable\/symbolic revision identity must remain `unverified`/i,
+  );
+  assert.match(skill, /Never ask the MCP server to read artifact files from disk or execute git commands/i);
+  assert.match(
+    skill,
+    /`review_implementation` is unavailable[\s\S]*report that explicitly[\s\S]*server rebuild or reload[\s\S]*instead of silently switching/i,
+  );
+  assert.match(skill, /Oversized inline inputs are rejected.*rather than silently truncated/i);
+
+  assert.match(skill, /\*\*`met`\*\*/);
+  assert.match(skill, /\*\*`unmet`\*\*/);
+  assert.match(skill, /\*\*`unverified`\*\*/);
+  assert.match(skill, /Explicitly distinguish missing proof \(`unverified`\) from a demonstrated failure \(`unmet`\)/i);
+  assert.match(skill, /Never upgrade a missing, skipped, unrun, or stale check to `met` or pass/i);
+
+  assert.match(skill, /missing CSV escaping tests[\s\S]*flagged.*cannot be marked `met`/i);
+  assert.match(
+    skill,
+    /stale revision \(`tested_revision` != `current_revision`\) or an unverified dirty working tree \(`working_tree_dirty: true`\)/i,
+  );
+  assert.match(skill, /Changes outside approved scope must be reported as scope findings/i);
+  assert.match(skill, /zero findings \(`None.`\).*`ready` without inventing defects/i);
+
+  assert.match(skill, /`blocking`, `major`, `minor`, `suggestion`/);
+  assert.match(skill, /Affected requirement/i);
+  assert.match(skill, /Section/i);
+  assert.match(skill, /Supporting evidence/i);
+  assert.match(skill, /Proposed correction/i);
+  assert.match(skill, /\*\*`ready`\*\*.*\*\*`needs_revision`\*\*.*\*\*`blocked`\*\*/);
+
+  assert.match(
+    skill,
+    /strictly read-only: do \*\*not\*\* edit files, modify plans, run mutating commands, run automatic follow-up reviews, approve or ship\/merge\/push work, or replace required per-task spec-compliance and code-quality reviews/i,
+  );
+  assert.match(skill, /favorable `ready` recommendation leaves final approval strictly with the user/i);
+});
+
+test("rpbw routes RPBW-REVIEW-IMPL: to review-implementation before plain RPBW", () => {
+  const routing = loadBundledSkill("rpbw", repoRoot);
+  assert.match(routing, /RPBW-REVIEW-IMPL:.*review-implementation.*plain `RPBW Review …` still selects Standard/);
+  const implDeferralIndex = routing.indexOf("Defer the literal `RPBW-REVIEW-IMPL:`");
+  const plainRpbwIndex = routing.indexOf("Plain `RPBW`");
+  assert.ok(implDeferralIndex !== -1 && plainRpbwIndex !== -1 && implDeferralIndex < plainRpbwIndex);
+  assert.match(
+    routing,
+    /read-only acceptance review of completed implementation work: use `review-implementation` \(`RPBW-REVIEW-IMPL:`\)/,
+  );
+  const reviewPlan = loadBundledSkill("review-plan", repoRoot);
+  assert.match(
+    reviewPlan,
+    /review completed implementation work.*use `review-implementation` \(`RPBW-REVIEW-IMPL:`\)/,
+  );
+});

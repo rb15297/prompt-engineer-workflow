@@ -81,5 +81,5 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
 - To size or split a large or ambiguous story before planning: use `story-scope-review`.
 - To resume an interrupted workflow from a handoff: use `rpbw-handoff`.
 - To run automatic or unrequested plan reviews (this review is strictly opt-in).
-- To review completed implementation code after Phase 3 (reserved for a future slice).
+- To review completed implementation work after Phase 3: use `review-implementation` (`RPBW-REVIEW-IMPL:`).
 - To edit the plan, modify repository files, or authorize Phase 3 / Gate 2.
