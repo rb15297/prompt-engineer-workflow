@@ -12,6 +12,11 @@ import {
   createReviewPlanInputSchema,
   reviewPlanOutputShape,
 } from "./workflows/review-plan.js";
+import {
+  buildReviewImplementationSections,
+  createReviewImplementationInputSchema,
+  reviewImplementationOutputShape,
+} from "./workflows/review-implementation.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -533,6 +538,52 @@ function buildReviewPlanParts(args: ReviewPlanPackArgs): DelegationPackParts {
   });
 }
 
+export type ReviewImplementationPackArgs = {
+  request: string;
+  changes: string;
+  verification: string;
+  language: string;
+  approvedDecisions?: string;
+  plan?: string;
+  testedRevision?: string;
+  currentRevision?: string;
+  workingTreeDirty?: boolean;
+  projectRoot?: string;
+  targetPaths?: string[];
+};
+
+export function buildReviewImplementationPack(
+  args: ReviewImplementationPackArgs,
+): string {
+  return buildDelegationPack(buildReviewImplementationParts(args));
+}
+
+function buildReviewImplementationParts(
+  args: ReviewImplementationPackArgs,
+): DelegationPackParts {
+  if (args.targetPaths !== undefined && args.projectRoot === undefined) {
+    throw new Error("target_paths requires project_root");
+  }
+  const skill = loadBundledSkill("review-implementation");
+  const projectRules =
+    args.projectRoot !== undefined
+      ? loadProjectRulesSection(args.projectRoot, args.targetPaths)
+      : undefined;
+  return buildReviewImplementationSections({
+    request: args.request,
+    changes: args.changes,
+    verification: args.verification,
+    language: args.language,
+    approvedDecisions: args.approvedDecisions,
+    plan: args.plan,
+    testedRevision: args.testedRevision,
+    currentRevision: args.currentRevision,
+    workingTreeDirty: args.workingTreeDirty,
+    skill,
+    projectRules,
+  });
+}
+
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
 }
@@ -740,6 +791,37 @@ export function createServer(): McpServer {
           plan: args.plan,
           language: args.language,
           clarifications: args.clarifications,
+          projectRoot: args.project_root,
+          targetPaths: args.target_paths,
+        });
+        return packResult(parts);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "review_implementation",
+    {
+      title: "Review Implementation",
+      description:
+        "Read-only acceptance review comparing the original request and approved decisions against implementation changes and verification evidence at the tested revision. Never edits files, grants approval, or replaces required per-task reviews.",
+      inputSchema: createReviewImplementationInputSchema(projectRootSchema, targetPathsSchema),
+      outputSchema: reviewImplementationOutputShape,
+    },
+    async (args) => {
+      try {
+        const parts = buildReviewImplementationParts({
+          request: args.request,
+          changes: args.changes,
+          verification: args.verification,
+          language: args.language,
+          approvedDecisions: args.approved_decisions,
+          plan: args.plan,
+          testedRevision: args.tested_revision,
+          currentRevision: args.current_revision,
+          workingTreeDirty: args.working_tree_dirty,
           projectRoot: args.project_root,
           targetPaths: args.target_paths,
         });

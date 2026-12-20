@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildDelegationPack,
   buildPlanBuildPack,
+  buildReviewImplementationPack,
   buildReviewPlanPack,
   buildRewriteCodingPromptPack,
   buildStoryScopeReviewPack,
@@ -13,6 +14,10 @@ import {
 const fixture = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures/rules-project",
+);
+const comparisonFixture = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "fixtures/comparison-project",
 );
 
 test("buildDelegationPack includes markers and sections", () => {
@@ -367,6 +372,108 @@ test("review-plan pack loads project rules only when projectRoot is provided and
 
   assert.throws(
     () => buildReviewPlanPack({ ...base, targetPaths: ["src/app.ts"] }),
+    /target_paths requires project_root/,
+  );
+});
+
+test("review-implementation pack uses version 1 delegation framing and read-only non-approval payload flags", () => {
+  const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+  const text = buildReviewImplementationPack({
+    request: "Export all filtered invoice rows to CSV with RFC 4180 escaping.",
+    approvedDecisions: "Use comma delimiter and double-quote escaping.",
+    changes: "Updated src/invoices/export.ts and tests/csv-escape.test.ts.",
+    verification: "npm test -> 18 passed, 0 failed.",
+    plan: `# Plan\n\n## Acceptance criteria\n\n| ID | Original requirement | Task | Check | Result | Evidence |\n| --- | --- | --- | --- | --- | --- |\n| R1 | Export all filtered rows | T1 | npm test -- export | pass | 10/10 passed |\n| R2 | Escape CSV cells | T2 | npm test -- csv | pass | 8/8 passed |\n`,
+    language: "TypeScript",
+    testedRevision: sha,
+    currentRevision: sha,
+    workingTreeDirty: false,
+  });
+  assert.match(text, /^# Prompt Engineer Workflow/m);
+  assert.match(text, /no external API/i);
+  const [begin, json, end] = text.split("\n").slice(-3);
+  assert.equal(begin, "BEGIN_PAYLOAD_JSON");
+  assert.equal(end, "END_PAYLOAD_JSON");
+  const payload = JSON.parse(json);
+  assert.equal(payload.version, 1);
+  assert.equal(payload.workflow, "review_implementation");
+  assert.equal(payload.skillName, "review-implementation");
+  assert.equal(payload.language, "TypeScript");
+  assert.equal(payload.readOnly, true);
+  assert.equal(payload.grantsApproval, false);
+  assert.equal(payload.replacesTaskReviews, false);
+  assert.equal(payload.hasProjectRules, false);
+  assert.equal(payload.hasApprovedDecisions, true);
+  assert.equal(payload.hasPlan, true);
+  assert.equal(payload.revisionStatus, "matched");
+  assert.deepEqual(payload.requirementIds, ["R1", "R2"]);
+  assert.match(text, /## Bundled skill[\s\S]*# Review Implementation[\s\S]*RPBW-REVIEW-IMPL:/);
+});
+
+test("review-implementation pack enforces met/unmet/unverified, SHA resolution, calibration, Slice 4 findings, and strict read-only boundaries", () => {
+  const text = buildReviewImplementationPack({
+    request: "Export filtered rows to CSV and test CSV escaping.",
+    changes: "Added src/export.ts.",
+    verification: "npm test -> 5 passed, 0 failed.",
+    language: "TypeScript",
+  });
+  const instructions = text.split("\n## User\n")[0];
+  for (const status of ["met", "unmet", "unverified"]) {
+    assert.match(instructions, new RegExp(`\`${status}\``));
+  }
+  assert.match(instructions, /missing proof[^\n]*`unverified`[^\n]*demonstrated failure[^\n]*`unmet`/i);
+  assert.match(instructions, /never upgrade[^\n]*missing[^\n]*pass/i);
+  assert.match(instructions, /resolve abbreviated SHAs to full/i);
+  assert.match(instructions, /ambiguous[^\n]*unverifiable[^\n]*`unverified`/i);
+  assert.match(instructions, /stale revision/i);
+  assert.match(instructions, /working_tree_dirty: true/i);
+  assert.match(instructions, /CSV escaping tests/i);
+  assert.match(instructions, /outside approved scope|scope drift/i);
+  assert.match(instructions, /zero invented findings|return `ready` with zero findings/i);
+  for (const severity of ["blocking", "major", "minor", "suggestion"]) {
+    assert.match(instructions, new RegExp(`\\b${severity}\\b`));
+  }
+  for (const recommendation of ["ready", "needs_revision", "blocked"]) {
+    assert.match(instructions, new RegExp(`\\b${recommendation}\\b`));
+  }
+  assert.match(instructions, /Affected requirement/);
+  assert.match(instructions, /Supporting evidence/);
+  assert.match(instructions, /Proposed correction/);
+  assert.match(instructions, /strictly read-only/i);
+  assert.match(instructions, /Do NOT edit|Never edit repository files/i);
+  assert.match(instructions, /never grants approval|do NOT approve or ship/i);
+  assert.match(instructions, /does NOT replace required per-task|do NOT replace required per-task/i);
+});
+
+test("review-implementation pack loads project rules only when projectRoot is provided and rejects orphan targetPaths", () => {
+  const base = {
+    request: "Add CSV export.",
+    changes: "Updated src/app.ts.",
+    verification: "npm test -> passed.",
+    language: "TypeScript",
+  };
+  const withoutRoot = buildReviewImplementationPack(base);
+  const payloadWithoutRoot = JSON.parse(withoutRoot.split("\n").at(-2)!);
+  assert.equal(payloadWithoutRoot.hasProjectRules, false);
+  const userWithoutRoot = withoutRoot.split("\n## User\n").at(-1)!;
+  assert.doesNotMatch(userWithoutRoot, /## Project rules|Keep the comparison project rule/);
+
+  const withFilteredRoot = buildReviewImplementationPack({
+    ...base,
+    projectRoot: comparisonFixture,
+    targetPaths: ["src/app.ts"],
+  });
+  const payloadWithRoot = JSON.parse(withFilteredRoot.split("\n").at(-2)!);
+  assert.equal(payloadWithRoot.hasProjectRules, true);
+  const userWithRoot = withFilteredRoot.split("\n## User\n").at(-1)!;
+  assert.match(userWithRoot, /## Project rules/);
+  assert.match(userWithRoot, /Keep the comparison project rule\./);
+  assert.match(userWithRoot, /Keep the source rule\./);
+  assert.doesNotMatch(userWithRoot, /Keep the documentation rule\./);
+  assert.match(userWithRoot, /Skipped project rule \.cursor\/rules\/docs\.mdc/);
+
+  assert.throws(
+    () => buildReviewImplementationPack({ ...base, targetPaths: ["src/app.ts"] }),
     /target_paths requires project_root/,
   );
 });
