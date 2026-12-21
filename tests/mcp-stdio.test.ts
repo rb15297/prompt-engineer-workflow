@@ -244,7 +244,7 @@ test("manifest, lockfile and compiled server agree on the server identity and re
     "prompt-engineer-workflow": "dist/index.js",
   });
   assert.deepEqual(lock.packages[""].bin, pkg.bin);
-  assert.equal(pkg.version, "1.3.0");
+  assert.equal(pkg.version, "2.0.0");
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[""].version, pkg.version);
   assert.deepEqual(client.getServerVersion(), { name: pkg.name, version: pkg.version });
