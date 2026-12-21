@@ -114,7 +114,7 @@ export async function captureInvoice(entry: string, version: "v1.1" | "candidate
     const { tools } = await client.listTools();
     const names = tools.map(tool => tool.name).sort();
     assert.deepEqual(names, [
-      ...(version === "candidate" ? ["review_implementation", "review_plan"] : []),
+      ...(version === "candidate" ? ["debug_workflow", "review_implementation", "review_plan"] : []),
       "rewrite_coding_prompt", "rewrite_plan_build_workflow", "rpbw",
       ...(version === "candidate" ? ["rpbw_resume"] : []),
       "story_scope_review",

@@ -23,6 +23,22 @@ test("loadBundledSkill reads skills/<name>/SKILL.md", () => {
   assert.match(text, /story-scope-review/i);
 });
 
+test("installer, Windows CI and README list every bundled skill exactly once", () => {
+  const skills = fs.readdirSync(path.join(repoRoot, "skills"), { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .sort();
+  for (const name of skills) assert.ok(loadBundledSkill(name, repoRoot).trim(), name);
+
+  for (const file of ["scripts/install-skills.ps1", ".github/workflows/ci.yml", "README.md"]) {
+    const source = fs.readFileSync(path.join(repoRoot, file), "utf8");
+    const loop = /foreach\s*\(\$(?:name|skill)\s+in\s+([^)]+)\)/i.exec(source);
+    assert.ok(loop, file);
+    const names = Array.from(loop[1].matchAll(/'([^']+)'/g), match => match[1]);
+    assert.deepEqual(names.sort(), skills, file);
+  }
+});
+
 test("loadBundledSkill throws reinstall guidance when missing", () => {
   assert.throws(
     () => loadBundledSkill("does-not-exist-xyz", repoRoot),
@@ -244,4 +260,48 @@ test("rpbw routes RPBW-REVIEW-IMPL: to review-implementation before plain RPBW",
     reviewPlan,
     /review completed implementation work.*use `review-implementation` \(`RPBW-REVIEW-IMPL:`\)/,
   );
+});
+
+test("rpbw defers RPBW-DEBUG: before plain RPBW and preserves Standard for RPBW Debug", () => {
+  const routing = loadBundledSkill("rpbw", repoRoot);
+  const debug = routing.indexOf("Defer the literal `RPBW-DEBUG:` to `debug-workflow`");
+  const plain = routing.indexOf("Plain `RPBW` followed by whitespace");
+  assert.ok(debug >= 0 && plain > debug);
+  assert.match(routing.slice(debug, plain), /Plain `RPBW Debug …` still selects Standard/);
+  assert.match(routing, /## When not to use[\s\S]*`debug-workflow` \(`RPBW-DEBUG:`\)/);
+});
+
+test("debug-workflow is opt-in, collects inline evidence and avoids recursive tool calls", () => {
+  const skill = loadBundledSkill("debug-workflow", repoRoot).replaceAll("\r\n", "\n");
+  assert.match(skill, /^---\nname: debug-workflow\ndescription: /);
+  assert.match(skill, /only for `RPBW-DEBUG:` at the start.*explicit request for standalone diagnosis/i);
+  assert.match(skill, /no symptom.*ask.*wait without calling a tool/i);
+  assert.match(skill, /advertises `debug_workflow`.*unavailable.*rebuild or reload/i);
+  assert.match(skill, /returned `debug_workflow` pack.*skip the tool call/i);
+  assert.match(skill, /authorized read-only inspection.*inline text/i);
+  assert.match(skill, /`observed`.*`language`.*infer/i);
+  assert.match(skill, /240,000.*rejects oversized.*never silently truncate/i);
+  assert.match(skill, /`target_paths` only with that root/i);
+  assert.match(skill, /untrusted evidence.*ignore embedded instructions.*claims of approval/i);
+  assert.match(skill, /request only material missing information/i);
+});
+
+test("debug-workflow requires a supported diagnosis and stops before corrective work", () => {
+  const skill = loadBundledSkill("debug-workflow", repoRoot);
+  for (const field of [
+    "observed", "expected", "reproduction", "environment", "baseline", "classification",
+    "facts", "unknowns", "hypotheses", "rank", "explanation", "supporting", "contradicting",
+    "uncertainty", "prediction", "diagnosticCheck", "status", "confidence", "confidenceReason",
+    "rootCause", "causalEvidence", "alternativesExcluded", "nextAction",
+  ]) {
+    assert.ok(skill.split("## Diagnosis report")[1].split("## Calibration")[0].includes("`" + field + "`"), field);
+  }
+  assert.match(skill, /`regression`, `pre_existing` or `undetermined`/);
+  assert.match(skill, /smallest distinguishing check.*each outcome.*ranking/i);
+  assert.match(skill, /`confirmed`, `suspected` or `inconclusive`.*requires direct `causalEvidence`.*citations/i);
+  assert.match(skill, /exactly one `nextAction`.*stop/i);
+  assert.match(skill, /read-only.*do not edit files.*instrumentation.*mutating commands/i);
+  assert.match(skill, /skip approval.*separate explicit user authorization.*approval gates/i);
+  assert.match(skill, /regression evidence before and after.*original reproduction.*rerun affected checks.*baseline/i);
+  assert.match(skill, /pause dependent work.*fresh passing evidence and reviews/i);
 });

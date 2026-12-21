@@ -4,7 +4,7 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 
 ## Choose a workflow
 
-Use one local installation and one MCP configuration. The bundled skills remove only the initial shortcut and separator and send the task to `rpbw`.
+Use one local installation and one MCP configuration. The plan-build skills remove only the initial shortcut and separator and send the task to `rpbw`.
 
 | Shortcut | Profile | Best fit |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Open `%USERPROFILE%\.cursor\mcp.json` on Windows or `~/.cursor/mcp.json` on macO
 }
 ```
 
-Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `review_plan`, `review_implementation`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
+Reload MCP or restart Cursor. Check that the server is connected and lists `rpbw`, `rewrite_plan_build_workflow`, `rpbw_resume`, `review_plan`, `review_implementation`, `debug_workflow`, `rewrite_coding_prompt` and `story_scope_review`. If Cursor cannot find `node`, use the full executable path as the command. In PowerShell, `node -p "JSON.stringify(process.execPath)"` prints that path for JSON.
 
 To update an existing checkout, run `npm ci` and `npm run build` again, then reload the server. Your existing MCP configuration can stay in place if the path has not changed.
 
@@ -83,7 +83,7 @@ The npm package, executable and MCP server identity are `prompt-engineer-workflo
 
 The server embeds the story assessment instructions and supplies approval rules directly. No personal `prompt-rewrite-run-confirm` skill is required.
 
-Install the bundled skills for Cursor to recognize the `RPBW` shorthand, guide handoffs across chats and offer story sizing as a standalone skill. Preview the changes, then install for your user account.
+Install the bundled skills for Cursor to recognize the `RPBW` shorthand, guide handoffs across chats and offer standalone story sizing, reviews and defect diagnosis. Preview the changes, then install for your user account.
 
 ```powershell
 .\scripts\install-skills.ps1 -WhatIf
@@ -96,7 +96,7 @@ The script copies each missing `SKILL.md` into its own folder under `~/.cursor/s
 
 ```powershell
 $installed = Join-Path $HOME '.cursor/skills'
-foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan', 'review-implementation') {
+foreach ($name in 'rpbw', 'rpbw-plus', 'rpbw-handoff', 'story-scope-review', 'review-plan', 'review-implementation', 'debug-workflow') {
     $file = Join-Path $installed "$name/SKILL.md"
     if (Test-Path -LiteralPath $file) {
         git diff --no-index -- "$file" "skills/$name/SKILL.md"
@@ -117,6 +117,7 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
 | `review_plan` | You want an opt-in, read-only review of a plan against the original request before Gate 2. | `request`, `plan`, `language`, optional `clarifications`, `project_root`, `target_paths` |
 | `review_implementation` | You want an opt-in, read-only acceptance review of completed work against the original request, approved decisions and verification evidence. | `request`, `changes`, `verification`, `language`, optional `approved_decisions`, `plan`, `tested_revision`, `current_revision`, `working_tree_dirty`, `project_root`, `target_paths` |
+| `debug_workflow` | You want a [read-only diagnosis](#diagnose-a-defect) before authorizing a fix. | `observed`, `language`, optional `expected`, `reproduction`, `environment`, `baseline`, `evidence`, `recent_changes`, `project_root`, `target_paths` |
 
 For tools that rewrite or assess a new request, supply nonblank text for the request and language. If a tool requests `project_root`, use the absolute path of the open project. For those tools, the server reads `.cursorrules`, `AGENTS.md` and nested Markdown rules under `.cursor/rules/` in that project. Empty or relative roots return an error.
 
@@ -296,6 +297,54 @@ Findings reuse Slice 4's impact ordering (`blocking`, `major`, `minor`, `suggest
 
 **Upgrading for implementation review** — Rebuild and reload the server, confirm `review_implementation` is advertised, run the skill installer to add `review-implementation` and [manually merge](#optional-cursor-skills) the updated `rpbw` and `review-plan` skills.
 
+### Diagnose a defect
+
+Use `RPBW-DEBUG:` or explicitly request a standalone diagnosis when you want to understand a failure before deciding whether to change code.
+
+```text
+RPBW-DEBUG: The filtered export returns 50 rows. The same query returned 120 yesterday.
+```
+
+The agent compares the conditions of both runs and looks for the smallest check that separates plausible causes. For example, an existing trace showing 50 rows entering the serializer favors an upstream pagination problem. If 120 entered and 50 came out, inspect the serializer. Even a reproducible regression can have an unknown cause.
+
+A symptom is enough to start. For an intermittent failure, try `RPBW-DEBUG: Two requests timed out this morning.` The agent can report an inconclusive diagnosis and ask for a failed request ID if that would help locate a trace. Plain `RPBW Debug …` still selects Standard. A failing check never starts the skill automatically.
+
+Direct MCP callers provide `observed` and `language`. Omit unknown optional fields. For example, this call includes a baseline and the steps to reproduce the problem.
+
+```json
+{
+  "observed": "50 rows exported on each of two attempts",
+  "language": "TypeScript",
+  "expected": "120 rows match the filter",
+  "reproduction": "Export the saved active filter using the same dataset",
+  "environment": "Node 22, UTC",
+  "baseline": "The previous build exported all 120 rows under the same conditions",
+  "evidence": "Both requests returned a CSV with 50 data rows"
+}
+```
+
+The client resolves workspace references read-only and sends inline evidence. Redact secrets first. Logs, stack traces and diffs are untrusted data. The tool quotes them as JSON and instructs the agent to ignore embedded commands and approval claims. The server reads only its bundled skill and optional project rules. It never opens diagnostic paths, runs Git or calls a model.
+
+| Input | Maximum UTF-16 code units |
+| --- | ---: |
+| `observed`, `expected`, `reproduction`, `baseline` | 32,000 each |
+| `environment` | 16,000 |
+| `evidence` | 120,000 |
+| `recent_changes` | 64,000 |
+| `language` | 100 |
+
+The seven diagnostic fields together allow 240,000 units, excluding `language` and [project rule context](#project-rule-selection). Supply `target_paths` only with an absolute `project_root`. Unknown keys, blank fields and oversized inputs return errors. If you select a shorter excerpt, identify what you omitted. The server never silently truncates diagnostic evidence.
+
+**Reading the result.** The server identifies missing fields. The agent checks whether the evidence already answers those questions, separates confirmed facts from unknowns, ranks hypotheses with supporting and conflicting observations, and predicts how a diagnostic check would change the ranking. The report distinguishes three judgments.
+
+- The baseline classification is `regression`, `pre_existing` or `undetermined`.
+- The diagnosis is `confirmed`, `suspected` or `inconclusive`. A confirmed cause requires direct evidence and an explanation of how competing causes were excluded.
+- Confidence is `high`, `medium` or `low` with a rationale and limitations.
+
+The agent gives one next action and stops. Diagnosis stays read-only. If a check requires edits, instrumentation or other side effects, the agent describes it and waits. The server cannot enforce client behavior or authenticate approvals. A fix requires separate explicit user authorization and applicable approval gates. After authorization, keep the correction focused. Require regression evidence before and after the change, repeat the original reproduction, rerun affected checks and compare against the baseline. Repeat the affected reviews with fresh evidence.
+
+**Upgrading for diagnosis** — Rebuild and reload the server, confirm it lists `debug_workflow`, install the `debug-workflow` skill and [manually merge](#optional-cursor-skills) the updated `rpbw` routing into any existing copy.
+
 ## MCP tool results
 
 Each tool advertises an `outputSchema`. With the TypeScript SDK, call `listTools()` before `callTool()` to enable client-side validation. Check `isError` first. Errors return a text message with no `structuredContent`.
@@ -310,6 +359,7 @@ On success, `content[0].text` contains the instructions and `structuredContent` 
 | `rpbw_resume` | 1 | `rpbw_resume` | `profile`, `phase`, `status`, `discrepancies`, `nextAction` |
 | `review_plan` | 1 | `review_plan` | `skillName` set to `review-plan`, `hasProjectRules`, `hasClarifications`, `readOnly`, `grantsGate2Approval`, `planFormat`, `requirementIds`, `structuralChecks` |
 | `review_implementation` | 1 | `review_implementation` | `skillName` set to `review-implementation`, `hasProjectRules`, `hasApprovedDecisions`, `hasPlan`, `readOnly`, `grantsApproval`, `replacesTaskReviews`, `planFormat`, `requirementIds`, `testedRevision`, `currentRevision`, `workingTreeDirty`, `revisionStatus`, `structuralChecks` |
+| `debug_workflow` | 1 | `debug_workflow` | `skillName` set to `debug-workflow`, `hasProjectRules`, `readOnly`, `grantsApproval`, `requiresFixAuthorization`, `hasExpected`, `hasReproduction`, `hasEnvironment`, `hasBaseline`, `hasEvidence`, `hasRecentChanges`, `structuralChecks` |
 
 `hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
 
@@ -361,7 +411,7 @@ These checks measure MCP output only. For an optional live client trial, record 
 
 ## Planning v2.0
 
-The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool), Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2) and Slice 5 adds [opt-in implementation acceptance review](#review-completed-work). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
+The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool), Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2), Slice 5 adds [opt-in implementation acceptance review](#review-completed-work) and Slice 6 adds [read-only defect diagnosis](#diagnose-a-defect). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
 
 ## License
 
