@@ -409,9 +409,9 @@ node --import tsx --test --test-name-pattern="detects missing Gate 2" tests/work
 
 These checks measure MCP output only. For an optional live client trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved agent behavior unverified.
 
-## Planning v2.0
+## v2.0 adaptive workflows
 
-The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) sets out the scope and acceptance criteria. Slice 1 established the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md). Slice 2 adds [opt-in profile selection](#how-auto-chooses), Slice 3 adds [local resume guidance](#resume-with-the-local-mcp-tool), Slice 4 adds [opt-in pre-Gate 2 plan review](#review-a-plan-before-gate-2), Slice 5 adds [opt-in implementation acceptance review](#review-completed-work) and Slice 6 adds [read-only defect diagnosis](#diagnose-a-defect). The [original handoff](docs/handoffs/2026-12-15-v2.0-profile-selection.md) records Slice 2's starting point.
+See the [v2.0.0 release notes and upgrade guide](https://github.com/rb15297/prompt-engineer-workflow/blob/master/docs/releases/v2.0.0.md) for server reload and Cursor skill updates. The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) records the six slices, starting with the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md) and continuing through [opt-in profile selection](#how-auto-chooses), [local resume guidance](#resume-with-the-local-mcp-tool), [plan review](#review-a-plan-before-gate-2), [implementation review](#review-completed-work) and [read-only defect diagnosis](#diagnose-a-defect).
 
 ## License
 

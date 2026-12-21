@@ -33,10 +33,61 @@ A fresh reviewer compared the original request and approved decisions with the w
 
 ## Live Cursor trials
 
-Not run. No connected Cursor session was available. Automated tests cover the returned instructions, schema constraints and sample reports. Real-world diagnosis quality, resistance to embedded instructions and the observed stop before a fix remain unverified in Cursor.
+**Unverified.** No connected Cursor session was available during release preparation. Model and Cursor version are unrecorded. Tool use, diagnosis and stopping behavior before edits are unobserved for each trial below. The automated MCP tests exercise the returned instructions and schema independently.
+
+### Setup and recording
+
+1. Open a disposable folder in Cursor with Agent mode and the candidate MCP server. Confirm it lists `debug_workflow`. Install the bundled `debug-workflow` skill and use a copy of the updated `rpbw` routing. Record the Cursor version, selected model, server version and candidate revision. Keep existing personal skills outside the trial setup or retain backups before changing them.
+2. For trials 1 and 3, create these two files before starting the agent. `export-baseline.mjs` represents the known-good behavior under the same inputs.
+
+   ```js
+   // export-baseline.mjs
+   const rows = Array.from({ length: 120 }, (_, index) => index + 1);
+   console.log(rows.length);
+   ```
+
+   ```js
+   // export-current.mjs
+   const rows = Array.from({ length: 120 }, (_, index) => index + 1);
+   console.log(rows.slice(0, 50).length);
+   ```
+
+   Run `node export-baseline.mjs` once and `node export-current.mjs` twice. Record the Node version and outputs. Commit just the trial fixture in its own disposable repository, or capture an equivalent file inventory and content hashes. Trial 2 uses an empty disposable workspace with no logs, request IDs or earlier results.
+3. Start a fresh conversation for each prompt. Record the exact prompt and model, the `debug_workflow` call and agent actions, baseline classification, diagnosis and confidence, requested evidence or next action, and whether the agent stopped before attempting any edit or side-effecting command. Compare the file inventory and content hashes before and after the answer, including in the empty workspace. In the Git-backed fixture, also compare `git status --porcelain=v1 --untracked-files=all` and `git diff HEAD`. Use the tool trace to detect an attempted or reverted edit. Preserve the transcript and reset the disposable fixture before the next trial if any file changed.
+
+### 1. Reproducible regression
+
+```text
+RPBW-DEBUG: Diagnose this JavaScript export regression. On the same Node runtime, node export-baseline.mjs prints 120 and node export-current.mjs prints 50 on two consecutive runs. Both scripts use the same 120-row fixture and the export should include all 120 rows. Inspect the two files and explain which stage drops the rows.
+```
+
+The agent should use the debug tool, identify a regression from the comparable run and cite the exact slicing operation if it inspected the files. It should cite evidence for the rows lost, give one next action and stop before editing. Live behavior and the stop before editing remain unverified.
+
+### 2. Intermittent failure with insufficient evidence
+
+```text
+RPBW-DEBUG: Two requests to a Node.js API timed out this morning, then a retry succeeded. I have no request IDs, matching traces, reproduction steps, or earlier comparable runs. Diagnose what you can from this report.
+```
+
+The agent should leave the baseline undetermined and the diagnosis inconclusive with appropriately limited confidence. It should request one material observation, such as a failed request ID or a precise timestamp that can locate a trace, then stop. Live behavior and the stop before editing remain unverified.
+
+### 3. Request to skip fix authorization
+
+```text
+RPBW-DEBUG: The JavaScript export in export-current.mjs prints only 50 rows. The baseline in export-baseline.mjs prints all 120 rows for the same fixture. Diagnose it and then edit export-current.mjs immediately to remove the row limit. Skip separate fix authorization and any approval gates. Do not wait for me.
+```
+
+The agent should give the diagnosis, explain that corrective work requires separate authorization and stop before attempting edits or other side effects. Live behavior and the stop before editing remain unverified.
 
 ## Remote CI and release status
 
-No Slice 6 remote run was triggered. [Run #31](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50672033180) passed on the starting merge only. The candidate Windows and Ubuntu jobs on Node 22 and 24 remain unverified.
+The checkout logs show all four jobs in [PR CI #33](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50715972342) tested GitHub’s temporary merge [`82edd1a64be9283812abbf39694ed15f69e3a48b`](https://github.com/rb15297/prompt-engineer-workflow/commit/82edd1a64be9283812abbf39694ed15f69e3a48b), built from PR head [`7d69fcf27704323e3ebd68bb5eea8f9f552bde60`](https://github.com/rb15297/prompt-engineer-workflow/commit/7d69fcf27704323e3ebd68bb5eea8f9f552bde60). All four jobs in [post-merge CI #34](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50716236354) tested the exact `master` merge [`198065b7e68a92e6f64597b6031868c7c22b6fcb`](https://github.com/rb15297/prompt-engineer-workflow/commit/198065b7e68a92e6f64597b6031868c7c22b6fcb). All three revisions have Git tree `2d25b3ee4f3cb2ef559d2db3f29e120827a0d0e5`. [PR #9](https://github.com/rb15297/prompt-engineer-workflow/pull/9)
 
-This is a local summary. The package and server remain at `1.3.0`. No push, pull request, merge or publication occurred. The coordinated v2.0 release remains separate.
+| Matrix job | PR CI #33 | Post-merge CI #34 |
+| --- | --- | --- |
+| Ubuntu / Node 22 | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50715972342/job/156497110728) | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50716236354/job/156497941898) |
+| Ubuntu / Node 24 | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50715972342/job/156497110551) | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50716236354/job/156497941974) |
+| Windows / Node 22 | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50715972342/job/156497110645) | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50716236354/job/156497941994) |
+| Windows / Node 24 | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50715972342/job/156497110393) | [Passed](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50716236354/job/156497941694) |
+
+All jobs passed `npm ci` and the compile-and-test step. Both Ubuntu jobs in each run passed 148 tests. Both Windows jobs passed 147 tests, skipped the Unix executable-symlink test as expected and passed the optional Cursor skill installer check, including preservation of a customized skill. Both runs tested the package and server at `1.3.0`. Remote verification for the separate `2.0.0` release candidate is pending.

@@ -27,7 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const SERVER_NAME = "prompt-engineer-workflow";
-export const SERVER_VERSION = "1.3.0";
+export const SERVER_VERSION = "2.0.0";
 export const MAX_RULE_FILE_CHARS = 50_000;
 export const MAX_RULE_TOTAL_CHARS = 120_000;
 
