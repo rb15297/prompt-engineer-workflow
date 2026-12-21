@@ -17,6 +17,12 @@ import {
   createReviewImplementationInputSchema,
   reviewImplementationOutputShape,
 } from "./workflows/review-implementation.js";
+import {
+  buildDebugWorkflowSections,
+  createDebugWorkflowInputSchema,
+  debugWorkflowOutputShape,
+  type DebugWorkflowInput,
+} from "./workflows/debug-workflow.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -584,6 +590,38 @@ function buildReviewImplementationParts(
   });
 }
 
+export type DebugWorkflowPackArgs = Omit<DebugWorkflowInput, "recent_changes" | "project_root" | "target_paths"> & {
+  recentChanges?: string;
+  projectRoot?: string;
+  targetPaths?: string[];
+};
+
+export function buildDebugWorkflowPack(args: DebugWorkflowPackArgs): string {
+  const { recentChanges, projectRoot, targetPaths, ...diagnostics } = args;
+  // Reject wire-only keys before remapping so duplicate aliases cannot hide invalid input.
+  for (const key of ["recent_changes", "project_root", "target_paths"]) {
+    if (Object.hasOwn(diagnostics, key)) throw new Error(`Unrecognized key: ${key}`);
+  }
+  const input = debugWorkflowInputSchema.parse({
+    ...diagnostics,
+    recent_changes: recentChanges,
+    project_root: projectRoot,
+    target_paths: targetPaths,
+  });
+  return buildDelegationPack(buildDebugWorkflowParts(input));
+}
+
+function buildDebugWorkflowParts(input: DebugWorkflowInput): DelegationPackParts {
+  const { project_root, target_paths, ...diagnostics } = input;
+  return buildDebugWorkflowSections({
+    ...diagnostics,
+    skill: loadBundledSkill("debug-workflow"),
+    projectRules: project_root === undefined
+      ? undefined
+      : loadProjectRulesSection(project_root, target_paths),
+  });
+}
+
 export function toolOk(text: string) {
   return { content: [{ type: "text" as const, text }], isError: false as const };
 }
@@ -616,6 +654,7 @@ const projectRelativePath = nonBlank.refine(value => {
 const targetPathsSchema = z.array(projectRelativePath).nonempty().optional()
   .describe("Complete set of project-relative target files. Omit if any targets are uncertain.");
 const projectSchema = { project_root: projectRootSchema, target_paths: targetPathsSchema };
+const debugWorkflowInputSchema = createDebugWorkflowInputSchema(projectRootSchema, targetPathsSchema);
 
 // Zod 4 omits additionalProperties in input mode. Preserve the advertised
 // contract and keep stripping unknown arguments before invoking the handler.
@@ -826,6 +865,23 @@ export function createServer(): McpServer {
           targetPaths: args.target_paths,
         });
         return packResult(parts);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "debug_workflow",
+    {
+      title: "Diagnose a Defect",
+      description: "Read-only evidence-driven diagnosis. Stops before any fix and grants no approval.",
+      inputSchema: debugWorkflowInputSchema,
+      outputSchema: debugWorkflowOutputShape,
+    },
+    async (args) => {
+      try {
+        return packResult(buildDebugWorkflowParts(args));
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
