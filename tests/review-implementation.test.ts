@@ -11,6 +11,7 @@ import {
   implementationCheckSchema,
   implementationFindingSchema,
   inspectImplementationContext,
+  inspectPlanStructure,
   MAX_IMPL_CHANGES_CHARS,
   MAX_IMPL_DECISIONS_CHARS,
   MAX_IMPL_LANGUAGE_CHARS,
@@ -749,6 +750,104 @@ test("inspectImplementationContext detects Enhanced plan failures, unrecorded re
   assert.ok(uncheckedCheck);
   assert.equal(uncheckedCheck.section, "Tasks");
   assert.match(uncheckedCheck.evidence, /T2/);
+});
+
+function inspectBoth(plan: string) {
+  return [
+    inspectPlanStructure(plan),
+    inspectImplementationContext({ plan, testedRevision: FULL_SHA_A, currentRevision: FULL_SHA_A }),
+  ] as const;
+}
+
+test("nested canonical headings preserve unfinished work in the enclosing Tasks section", () => {
+  const plan = CLEAN_DONE_ENHANCED_PLAN.replace("- [x] T2", "### Decisions\n\n### T2\n- [ ] T2")
+    .replace("Single session complete.", "- [ ] Unrelated handoff note");
+  const [, implementation] = inspectBoth(plan);
+  const check = implementation.structuralChecks.find((c) => c.code === "unchecked_plan_tasks");
+  assert.match(check?.evidence ?? "", /T2/);
+  assert.doesNotMatch(check?.evidence ?? "", /Unrelated/);
+});
+
+test("both reviews retain release requirements and flag a renamed Evidence column", () => {
+  const plan = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../docs/plans/2026-12-21-v2.0-release.md"),
+    "utf8",
+  );
+  const [structure, implementation] = inspectBoth(plan);
+  assert.deepEqual(structure.structuralChecks, []);
+  assert.equal(structure.requirementIds.length, 18);
+  assert.deepEqual(implementation.requirementIds, structure.requirementIds);
+  const [check] = implementation.structuralChecks;
+  assert.equal(check.code, "unrecorded_acceptance_results");
+  assert.match(check.evidence, /R06.*Unverified/);
+  for (const result of inspectBoth(plan.replace("| Evidence |", "| Proof |"))) {
+    assert.equal(result.planFormat, "enhanced");
+    assert.ok(result.structuralChecks.some((c) => c.code === "incomplete_acceptance_rows"));
+  }
+});
+
+test("both reviews recognize six resolved decisions and block an explicit Open despite Approved prose", () => {
+  const plan = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../docs/plans/2026-12-19-review-implementation.md"),
+    "utf8",
+  );
+  assert.equal(plan.match(/\*\*Resolved\*\* \(D\d+\)/g)?.length, 6);
+  for (const result of inspectBoth(plan)) {
+    assert.deepEqual(result.structuralChecks.filter((c) => c.severity === "blocking"), []);
+  }
+  const reopened = plan.replace(/^(\| OD-1 \|[^|]+\|).*\*\*Resolved\*\* \(D6\)/m, "$1 Approved | **Open**");
+  for (const result of inspectBoth(reopened)) {
+    const [check] = result.structuralChecks;
+    assert.equal(check.code, "unresolved_open_decisions");
+    assert.equal(check.severity, "blocking");
+    assert.match(check.evidence, /OD-1.*Approved.*Open/);
+    assert.doesNotMatch(check.evidence, /OD-[2-6]/);
+  }
+});
+
+test("both reviews flag incomplete Enhanced tables even when a fenced example is complete", () => {
+  const header = "| ID | Original requirement | Task | Check | Result | Evidence |";
+  const separator = "| --- | --- | --- | --- | --- | --- |";
+  const row = "| R1 | Handle a \\| b | T1 | test | pass | log |";
+  const table = `${header}\n${separator}\n${row}`;
+  for (const body of [
+    "",
+    `${header}\n${separator}`,
+    `${header}\n${separator}\n| | | | | | |`,
+    table.replace(" Evidence |", ""),
+    table.replace("Evidence |", "Evidence | **Evidence** |"),
+  ]) {
+    const plan = `Profile: Enhanced
+## Acceptance criteria
+${body}
+
+~~~markdown
+${table}
+~~~`.replaceAll("\n", "\r\n");
+    for (const result of inspectBoth(plan)) {
+      const check = result.structuralChecks.find((c) => c.code === "incomplete_acceptance_rows");
+      assert.equal(check?.severity, "major", body);
+    }
+  }
+  const mixed = `Profile: Enhanced
+## Acceptance criteria
+${table.replace("Result | Evidence", "Outcome | Proof")}
+
+${table}
+${row.replace("R1", "r1").replace("pass", "failed")}`.replaceAll("\n", "\r\n");
+  const results = inspectBoth(mixed);
+  for (const result of results) {
+    assert.deepEqual(result.requirementIds, ["R1"]);
+    assert.ok(result.structuralChecks.some((c) => c.code === "incomplete_acceptance_rows"));
+    assert.ok(result.structuralChecks.some((c) => c.code === "duplicate_requirement_ids"));
+  }
+  assert.equal(results[1].structuralChecks[0].code, "failed_acceptance_results");
+  assert.match(results[1].structuralChecks[0].evidence, /row 2 \(r1\)/);
+  const renamed = mixed.replace("Original requirement", "Requirement").replace("Outcome", "Result");
+  for (const result of inspectBoth(renamed)) {
+    const check = result.structuralChecks.find((c) => c.code === "incomplete_acceptance_rows");
+    assert.match(check?.evidence ?? "", /Original requirement, Evidence/);
+  }
 });
 
 test("inspectImplementationContext ignores fenced code blocks and supports standard, unstructured, and omitted plans", () => {

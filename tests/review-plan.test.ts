@@ -551,6 +551,53 @@ test("inspectPlanStructure detects duplicate requirement IDs and incomplete Acce
   assert.match(incompleteCheck.evidence, /ID/);
 });
 
+test("profile and baseline each require an Enhanced table, while Standard prose and supplemental checks remain valid", () => {
+  const supplemental = `| Check | Exact command | Expected outcome |
+| --- | --- | --- |
+| Smoke | npm test | Success |`;
+  const standard = CLEAN_STANDARD_PLAN.replace("## 3. Research context", `${supplemental}\n\n## 3. Research context`);
+  assert.deepEqual(inspectPlanStructure(standard), {
+    planFormat: "standard",
+    requirementIds: [],
+    structuralChecks: [],
+  });
+  for (const plan of [
+    `Profile: Enhanced\n${standard}`,
+    standard.replace("## 3. Research context", `## 3. Research context
+
+| Revision | Command | Outcome |
+| --- | --- | --- |
+| abc1234 | npm test | Passed |`),
+  ]) {
+    const result = inspectPlanStructure(plan);
+    assert.equal(result.planFormat, "enhanced");
+    assert.deepEqual(result.structuralChecks.map((c) => c.code), ["incomplete_acceptance_rows"]);
+  }
+  const enhanced = CLEAN_ENHANCED_PLAN.replace("## Research context", `${supplemental}\n\n## Research context`);
+  assert.deepEqual(inspectPlanStructure(enhanced), inspectPlanStructure(CLEAN_ENHANCED_PLAN));
+});
+
+test("conflicting Status and State values take precedence over a narrative Resolution", () => {
+  const result = inspectPlanStructure(CLEAN_STANDARD_PLAN.replace(
+    "None. All decisions are recorded in Decisions.",
+    `| ID | Status | State | Resolution |
+| --- | --- | --- | --- |
+| OD-1 | **Resolved** (D1) | Open | Approved |
+| OD-2 | Open | Closed | Approved |
+| OD-3 | _Resolved_ (D3) | \`Approved\` (D3) | Documented |
+
+| ID | Resolution | Resolved |
+| --- | --- | --- |
+| OD-4 | Documented | Yes |
+| OD-5 | **Closed** (D5) | — |`,
+  ));
+  assert.equal(result.structuralChecks.length, 1);
+  const [check] = result.structuralChecks;
+  assert.equal(check.code, "unresolved_open_decisions");
+  assert.match(check.evidence, /OD-1.*OD-2/);
+  assert.doesNotMatch(check.evidence, /OD-[3-5]/);
+});
+
 test("inspectPlanStructure detects missing core/auxiliary sections and out-of-order headings", () => {
   // Missing only auxiliary sections -> minor; out of order -> minor
   const reorderedAndMissingAux = `## Goal

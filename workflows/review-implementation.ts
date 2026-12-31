@@ -3,6 +3,7 @@ import {
   cleanRequirementId,
   extractMarkdownTables,
   inspectPlanStructure,
+  inspectReviewPlan,
   isBlankOrPlaceholder,
   normalizeHeader,
   PLAN_FORMATS,
@@ -286,11 +287,6 @@ const FAILURE_RESULT_PATTERN =
 const UNRECORDED_RESULT_PATTERN =
   /^(not run|pending|unverified|skipped|skip|todo|tbd|in progress)(?:$|[\s:(\-–—.,;])/i;
 
-const TRACKED_PLAN_SECTIONS: Record<string, "Acceptance criteria" | "Tasks"> = {
-  "acceptance criteria": "Acceptance criteria",
-  tasks: "Tasks",
-};
-
 function normalizeOptionalString(value?: string): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -321,16 +317,6 @@ function revisionsMatch(tested: string, current: string): boolean {
     return a.startsWith(b) || b.startsWith(a);
   }
   return a === b;
-}
-
-function normalizeHeading(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\s+#+\s*$/, "")
-    .replace(/^\d+[.)]\s+/, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
 }
 
 function cleanMarkdownCell(value: string): string {
@@ -451,7 +437,7 @@ export function inspectImplementationContext(
   let requirementIds: string[] = [];
 
   if (typeof input.plan === "string" && /\S/.test(input.plan)) {
-    const planInspection = inspectPlanStructure(input.plan);
+    const { structure: planInspection, acceptanceRows, taskLines } = inspectReviewPlan(input.plan);
     planFormat = planInspection.planFormat;
     requirementIds = planInspection.requirementIds;
 
@@ -467,99 +453,37 @@ export function inspectImplementationContext(
       }
     }
 
-    const lines = stripFencedCodeBlocks(input.plan);
-    const trackedLines: Record<"Acceptance criteria" | "Tasks", string[]> = {
-      "Acceptance criteria": [],
-      Tasks: [],
-    };
-
-    let activeSection: {
-      name: "Acceptance criteria" | "Tasks";
-      level: number;
-    } | null = null;
-
-    for (const line of lines) {
-      const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
-      if (headingMatch) {
-        const level = headingMatch[1].length;
-        const trackedName = TRACKED_PLAN_SECTIONS[normalizeHeading(headingMatch[2])];
-        if (trackedName) {
-          activeSection = { name: trackedName, level };
-          continue;
-        }
-        if (activeSection && level <= activeSection.level) {
-          activeSection = null;
-        } else if (activeSection) {
-          trackedLines[activeSection.name].push(line);
-        }
-        continue;
-      }
-
-      if (activeSection) {
-        trackedLines[activeSection.name].push(line);
-      }
-    }
-
-    const acceptanceLines = trackedLines["Acceptance criteria"];
-    if (acceptanceLines.length > 0) {
-      const tables = extractMarkdownTables(acceptanceLines);
+    if (acceptanceRows.length > 0) {
       const failedRows: string[] = [];
       const unrecordedRows: string[] = [];
 
-      for (const table of tables) {
-        const normalizedHeaders = table.headers.map(normalizeHeader);
-        const idIdx = normalizedHeaders.indexOf("id");
-        const reqIdx = normalizedHeaders.indexOf("original requirement");
-        const taskIdx = normalizedHeaders.indexOf("task");
-        const checkIdx = normalizedHeaders.indexOf("check");
-        const resultIdx = normalizedHeaders.indexOf("result");
-        const evidenceIdx = normalizedHeaders.indexOf("evidence");
+      for (const { rowLabel, rawResult, rawEvidence } of acceptanceRows) {
+        const cleanedResult = cleanMarkdownCell(rawResult);
+        const lowerResult = cleanedResult.toLowerCase();
 
-        if (
-          idIdx >= 0 &&
-          reqIdx >= 0 &&
-          taskIdx >= 0 &&
-          checkIdx >= 0 &&
-          resultIdx >= 0 &&
-          evidenceIdx >= 0
-        ) {
-          table.rows.forEach((row, index) => {
-            const rawId = row[idIdx] ?? "";
-            const rawResult = row[resultIdx] ?? "";
-            const rawEvidence = row[evidenceIdx] ?? "";
+        if (FAILURE_RESULT_PATTERN.test(lowerResult)) {
+          failedRows.push(`${rowLabel} reported "${cleanedResult}"`);
+          continue;
+        }
 
-            const rowLabel = isBlankOrPlaceholder(rawId)
-              ? `row ${index + 1}`
-              : `row ${index + 1} (${cleanRequirementId(rawId)})`;
+        const missingResult =
+          isBlankOrPlaceholder(rawResult) ||
+          UNRECORDED_RESULT_PATTERN.test(lowerResult);
+        const missingEvidence = isBlankOrPlaceholder(rawEvidence);
 
-            const cleanedResult = cleanMarkdownCell(rawResult);
-            const lowerResult = cleanedResult.toLowerCase();
-
-            if (FAILURE_RESULT_PATTERN.test(lowerResult)) {
-              failedRows.push(`${rowLabel} reported "${cleanedResult}"`);
-              return;
-            }
-
-            const missingResult =
-              isBlankOrPlaceholder(rawResult) ||
-              UNRECORDED_RESULT_PATTERN.test(lowerResult);
-            const missingEvidence = isBlankOrPlaceholder(rawEvidence);
-
-            if (missingResult || missingEvidence) {
-              const missingParts: string[] = [];
-              if (missingResult) {
-                missingParts.push(
-                  cleanedResult.length > 0
-                    ? `Result="${cleanedResult}"`
-                    : "blank Result",
-                );
-              }
-              if (missingEvidence) {
-                missingParts.push("missing Evidence");
-              }
-              unrecordedRows.push(`${rowLabel} (${missingParts.join(", ")})`);
-            }
-          });
+        if (missingResult || missingEvidence) {
+          const missingParts: string[] = [];
+          if (missingResult) {
+            missingParts.push(
+              cleanedResult.length > 0
+                ? `Result="${cleanedResult}"`
+                : "blank Result",
+            );
+          }
+          if (missingEvidence) {
+            missingParts.push("missing Evidence");
+          }
+          unrecordedRows.push(`${rowLabel} (${missingParts.join(", ")})`);
         }
       }
 
@@ -586,10 +510,9 @@ export function inspectImplementationContext(
       }
     }
 
-    const tasksLines = trackedLines.Tasks;
-    if (tasksLines.length > 0) {
+    if (taskLines.length > 0) {
       const uncheckedTasks: string[] = [];
-      for (const line of tasksLines) {
+      for (const line of taskLines) {
         const match = /^\s*[-*]\s+\[ \]\s*(.*)$/.exec(line);
         if (match) {
           const summary = match[1].trim() || "(untitled task)";
