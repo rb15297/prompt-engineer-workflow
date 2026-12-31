@@ -780,6 +780,7 @@ test("failure counts distinguish zero from positive counts before and after the 
     "Failures #", "Failed (#)", "Fail: #", "Errors=[#]", "# failed", "Failed — #",
     "Failed (0) / # errors", "0 failures, # errors", "Failed (0) # errors",
     "Passed 7 Failed #", "Failed (0) Errors (#)", "7 passed # failed",
+    "# test failed", "# tests failed", "# checks failed", "4 passed ❌ Failed (#)",
   ]) {
     for (const count of ["0", "2"]) {
       const label = format.replace("#", count);
@@ -792,6 +793,15 @@ test("failure counts distinguish zero from positive counts before and after the 
       );
       assert.match(review.structuralChecks[0].evidence, /R1/);
     }
+  }
+});
+
+test("explicit failures block even after a pass or a count of tests", () => {
+  for (const label of ["1 test failed", "2 tests failed", "4 passed ❌ Failed", "Test failed", "3 tests passed 1 test failed"]) {
+    const plan = CLEAN_DONE_ENHANCED_PLAN.replace("| pass |", `| ${label} |`);
+    const [, review] = inspectBoth(plan);
+    assert.equal(review.structuralChecks[0]?.code, "failed_acceptance_results", label);
+    assert.match(review.structuralChecks[0].evidence, /R1/);
   }
 });
 

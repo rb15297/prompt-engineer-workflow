@@ -261,22 +261,29 @@ const CARRIED_PLAN_CHECK_CODES = new Set<ImplementationCheckCode>([
 const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
 const FAILURE_LABEL = /^(?:fail|failed|failing|failures?|errors?|errored|broken|blocked)$/i;
-const OTHER_RESULT_LABEL = /^(?:pass|passed|skip|skipped|pending|tests?|total)$/i;
+const OTHER_RESULT_LABEL = /^(?:pass|passed|skip|skipped|pending|total)$/i;
+const RESULT_UNIT = /^(?:tests?|checks?|specs?|assertions?)$/i;
 
 function reportsFailure(result: string): boolean {
   // Consume each count once, whether the summary says "7 passed 0 failed"
   // or "Passed 7 Failed 0". A zero count by itself provides no passing proof.
   for (const part of result.split(/[,;/]/)) {
-    const tokens = part.match(/\w+/g) ?? [];
+    // In "2 tests failed", the count belongs to "failed", not "tests".
+    const tokens = (part.match(/\w+/g) ?? []).filter(word => !RESULT_UNIT.test(word));
+    let followsResult = false;
     let i = 0;
     while (i < tokens.length) {
       const start = i;
       const before = /^\d+$/.test(tokens[i]) ? tokens[i++] : undefined;
       const label = tokens[i++];
       const failure = FAILURE_LABEL.test(label);
-      if (!failure && !OTHER_RESULT_LABEL.test(label)) continue;
+      if (!failure && !OTHER_RESULT_LABEL.test(label)) {
+        followsResult = false;
+        continue;
+      }
       const count = before ?? (/^\d+$/.test(tokens[i]) ? tokens[i++] : undefined);
-      if (failure && (count === undefined ? start === 0 : Number(count) > 0)) return true;
+      if (failure && (count === undefined ? start === 0 || followsResult : Number(count) > 0)) return true;
+      followsResult = true;
     }
   }
   return false;
