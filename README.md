@@ -14,6 +14,8 @@ Use one local installation and one MCP configuration. The plan-build skills remo
 
 Both workflows keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs.
 
+For proposed changes to Enhanced, see the [v2.2 roadmap](docs/roadmap/v2.2-workflow-enhancements.md). The examples here describe the current server.
+
 Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, the agent asks for one without calling a tool. Plain `RPBW` always selects Standard, even for migrations. For example, `RPBW AUTO is the label to replace.` sends `AUTO is the label to replace.` unchanged. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
 
 **Upgrading for Auto** — Rebuild and reload the server. The installer preserves existing skills, so [manually merge](#optional-cursor-skills) the updated `rpbw` and `rpbw-handoff` instructions. Check that the tool's advertised `profile` enum includes `"auto"` before requesting Auto. If missing or rejected, stop and request an upgrade or an explicit supported alternative. Never silently retry with another profile or omit the field.
@@ -416,7 +418,13 @@ node --import tsx --test --test-name-pattern="detects missing Gate 2" tests/work
 
 These checks measure MCP output only. For an optional live client trial, record the model, exact prompt, observed stops, edits and test evidence separately. Leave unobserved agent behavior unverified.
 
-## v2.0 adaptive workflows
+## Workflow roadmap
+
+The [v2.2 proposal](docs/roadmap/v2.2-workflow-enhancements.md) follows one requirement from the approved plan through implementation, review and a requested handoff. It proposes explicit write boundaries, protected acceptance tests and a shorter opt-in Enhanced prompt. The [implementation plan](docs/plans/2026-12-31-v2-2-workflow-enhancements.md) includes the baseline, open decisions and tests for each change. These features are still in planning.
+
+The [reliability changes](docs/pr/2026-12-31-workflow-improvements.md) merged in [PR #11](https://github.com/rb15297/prompt-engineer-workflow/pull/11). If you maintain a client or resume an older handoff, see [updating existing clients and checkpoints](#updating-existing-clients-and-checkpoints).
+
+### v2.0 adaptive workflows
 
 See the [v2.0.0 release notes and upgrade guide](https://github.com/rb15297/prompt-engineer-workflow/blob/master/docs/releases/v2.0.0.md) for server reload and Cursor skill updates. The [roadmap](docs/roadmap/v2.0-adaptive-workflows.md) records the six slices, starting with the [comparison baseline](docs/pr/2026-12-15-repeatable-workflow-comparison.md) and continuing through [opt-in profile selection](#how-auto-chooses), [local resume guidance](#resume-with-the-local-mcp-tool), [plan review](#review-a-plan-before-gate-2), [implementation review](#review-completed-work) and [read-only defect diagnosis](#diagnose-a-defect).
 
