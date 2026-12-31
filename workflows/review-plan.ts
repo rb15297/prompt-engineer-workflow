@@ -481,10 +481,16 @@ export function inspectReviewPlan(plan: string): {
     const headers = table.headers.map(normalizeHeader);
     const indices = ACCEPTANCE_HEADERS.map((name) => headers.indexOf(name.toLowerCase()));
     const missing = ACCEPTANCE_HEADERS.filter((_, i) => indices[i] < 0);
-    // Four canonical headings still identify the table after two renames.
-    // Shorter tables need an explicit requirement column to distinguish supplemental checks.
-    const tracksRequirements = headers.includes("original requirement") &&
-      (headers.includes("id") || headers.includes("task"));
+    // Recognize damaged requirement tables even beside a valid one. Nonstandard
+    // headings can trigger a warning, but never establish column meanings.
+    // Classify by headings, never by ID spelling. A command reference can
+    // legitimately share a requirement's ID without being an acceptance row.
+    const fullWidth = headers.length >= ACCEPTANCE_HEADERS.length;
+    const hasOutcome = headers.some(name => ["result", "outcome", "status"].includes(name));
+    const hasEvidence = headers.some(name => ["evidence", "proof"].includes(name));
+    const tracksRequirements = headers.some(name => /\brequirements?\b/.test(name)) ||
+      (headers.includes("id") && headers.includes("task")) ||
+      (fullWidth && (missing.length <= 3 || (hasOutcome && hasEvidence)));
     if (missing.length > 2 && !tracksRequirements) continue;
     if (missing.length === 0) isEnhanced = true;
     const duplicates = ACCEPTANCE_HEADERS.filter(

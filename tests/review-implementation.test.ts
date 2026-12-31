@@ -848,6 +848,38 @@ test("both reviews retain release requirements and flag a renamed Evidence colum
   }
 });
 
+test("a valid table cannot hide a second requirement table with renamed headers", () => {
+  const supplemental = [
+    "| Check | Exact command | Expected outcome |",
+    "| --- | --- | --- |",
+    "| C1 | npm test | Success |",
+  ].join("\n");
+  const insert = (table: string) => CLEAN_DONE_ENHANCED_PLAN.replace(
+    "## Research context", table + "\n\n## Research context",
+  );
+  for (const label of ["C1", "R1"]) {
+    for (const result of inspectBoth(insert(supplemental.replace("C1", label)))) {
+      assert.deepEqual(result.structuralChecks, []);
+    }
+  }
+  for (const [header, id, missing] of [
+    ["| ID | Requirement | Task | Check | Outcome | Proof |", "R3", "Original requirement, Result, Evidence"],
+    ["| Ref | Description | Work | Test | Outcome | Proof |", "R3", "Original requirement, Task, Check, Result, Evidence"],
+    ["| ID | Description | Work | Check | Result | Proof |", "REQ-3", "Original requirement, Task, Evidence"],
+  ]) {
+    const malformed = [
+      header,
+      "| --- | --- | --- | --- | --- | --- |",
+      `| ${id} | Test | T1 | test | failed | log |`,
+    ].join("\n");
+    for (const result of inspectBoth(insert(malformed))) {
+      assert.deepEqual(result.requirementIds, ["R1", "R2"]);
+      const finding = result.structuralChecks.find(c => c.code === "incomplete_acceptance_rows");
+      assert.ok(finding?.evidence.includes(missing), header);
+    }
+  }
+});
+
 test("both reviews recognize six resolved decisions and block an explicit Open despite Approved prose", () => {
   const plan = fs.readFileSync(
     path.resolve(import.meta.dirname, "../docs/plans/2026-12-19-review-implementation.md"),
