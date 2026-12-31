@@ -759,6 +759,52 @@ function inspectBoth(plan: string) {
   ] as const;
 }
 
+test("implementation review prioritizes failures and requires affirmative passes with evidence", () => {
+  const plan = CLEAN_DONE_ENHANCED_PLAN.replace(
+    /^\| R1 .*\n\| R2 .*$/m,
+    `| R1 | Export | T1 | test | Failed | log |
+| R2 | Export | T1 | test | 1 failed | log |
+| R3 | Export | T1 | test | ❌ **Failed** | — |
+| R4 | Export | T1 | test | 4 passed, 1 failed | log |
+| R5 | Export | T1 | test | 0 failed | log |
+| R6 | Export | T1 | test | 0 passed, 0 failed | log |
+| R7 | Export | T1 | test | 10 passed, 2 skipped | log |
+| R8 | Export | T1 | test | unknown | log |
+| R9 | Export | T1 | test | not run | — |
+| R10 | Export | T1 | test | Passed | |
+| R11 | Export | T1 | test | Pass | log |
+| R12 | Export | T1 | test | Passed | log |
+| R13 | Export | T1 | test | 4 passed, 0 failed | log |
+| R14 | Export | T1 | test | Pass | not run |
+| R15 | Export | T1 | test | Failed: 0 | log |
+| R16 | Export | T1 | test | 4 passed, ❌ Failed | log |
+| R17 | Export | T1 | test | Fail: 0 | log |
+| R18 | Export | T1 | test | Fail=0 | log |
+| R19 | Export | T1 | test | Fail: 1 | log |`,
+  );
+  const [structure, implementation] = inspectBoth(plan);
+  assert.deepEqual(structure.structuralChecks, []);
+  assert.deepEqual(
+    implementation.structuralChecks.map(({ code, severity, evidence }) => ({
+      code,
+      severity,
+      ids: evidence.match(/R\d+/g),
+    })),
+    [
+      {
+        code: "failed_acceptance_results",
+        severity: "blocking",
+        ids: ["R1", "R2", "R3", "R4", "R16", "R19"],
+      },
+      {
+        code: "unrecorded_acceptance_results",
+        severity: "major",
+        ids: ["R5", "R6", "R7", "R8", "R9", "R10", "R14", "R15", "R17", "R18"],
+      },
+    ],
+  );
+});
+
 test("nested canonical headings preserve unfinished work in the enclosing Tasks section", () => {
   const plan = CLEAN_DONE_ENHANCED_PLAN.replace("- [x] T2", "### Decisions\n\n### T2\n- [ ] T2")
     .replace("Single session complete.", "- [ ] Unrelated handoff note");

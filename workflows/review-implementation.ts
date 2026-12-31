@@ -281,11 +281,19 @@ const SYMBOLIC_REVISION_LABELS = new Set<string>([
   "none",
 ]);
 
-const FAILURE_RESULT_PATTERN =
-  /^(fail|failed|failing|error|errored|broken|blocked)(?:$|[\s:(\-–—.,;])/i;
+function reportsFailure(result: string): boolean {
+  // A failure can follow a passing count. Zero failures alone prove no pass.
+  return result.split(/[,;]/).some(part => {
+    const label = part.replace(/^\W+/, "");
+    return /(?:^|\b[1-9]\d*\s+)(?:fail|failed|failing|failures?|errors?|errored|broken|blocked)\b(?!\s*[:=]\s*0+\b)/i.test(label);
+  });
+}
 
-const UNRECORDED_RESULT_PATTERN =
-  /^(not run|pending|unverified|skipped|skip|todo|tbd|in progress)(?:$|[\s:(\-–—.,;])/i;
+const PASS_RESULT_PATTERN =
+  /^(?:✅\s*)?(?:pass|(?:[1-9]\d*\s+)?passed)(?:,\s*0\s+failed)?\.?$/i;
+
+const UNRECORDED_EVIDENCE_PATTERN =
+  /^(?:not run|pending|unverified|unknown|skipped|skip|todo|tbd|in progress)\b/i;
 
 function normalizeOptionalString(value?: string): string | null {
   if (typeof value !== "string") return null;
@@ -459,17 +467,16 @@ export function inspectImplementationContext(
 
       for (const { rowLabel, rawResult, rawEvidence } of acceptanceRows) {
         const cleanedResult = cleanMarkdownCell(rawResult);
-        const lowerResult = cleanedResult.toLowerCase();
 
-        if (FAILURE_RESULT_PATTERN.test(lowerResult)) {
+        if (reportsFailure(cleanedResult)) {
           failedRows.push(`${rowLabel} reported "${cleanedResult}"`);
           continue;
         }
 
-        const missingResult =
-          isBlankOrPlaceholder(rawResult) ||
-          UNRECORDED_RESULT_PATTERN.test(lowerResult);
-        const missingEvidence = isBlankOrPlaceholder(rawEvidence);
+        const missingResult = !PASS_RESULT_PATTERN.test(cleanedResult);
+        const missingEvidence =
+          isBlankOrPlaceholder(rawEvidence) ||
+          UNRECORDED_EVIDENCE_PATTERN.test(cleanMarkdownCell(rawEvidence));
 
         if (missingResult || missingEvidence) {
           const missingParts: string[] = [];
