@@ -775,6 +775,26 @@ function inspectBoth(plan: string) {
   ] as const;
 }
 
+test("failure counts distinguish zero from positive counts before and after the label", () => {
+  for (const format of [
+    "Failures #", "Failed (#)", "Fail: #", "Errors=[#]", "# failed", "Failed — #",
+    "Failed (0) / # errors", "0 failures, # errors", "Failed (0) # errors",
+    "Passed 7 Failed #", "Failed (0) Errors (#)", "7 passed # failed",
+  ]) {
+    for (const count of ["0", "2"]) {
+      const label = format.replace("#", count);
+      const plan = CLEAN_DONE_ENHANCED_PLAN.replace("| pass |", `| ${label} |`);
+      const [, review] = inspectBoth(plan);
+      assert.deepEqual(
+        review.structuralChecks.map(c => c.code),
+        [count === "0" ? "unrecorded_acceptance_results" : "failed_acceptance_results"],
+        label,
+      );
+      assert.match(review.structuralChecks[0].evidence, /R1/);
+    }
+  }
+});
+
 test("implementation review prioritizes failures and requires affirmative passes with evidence", () => {
   const plan = CLEAN_DONE_ENHANCED_PLAN.replace(
     /^\| R1 .*\n\| R2 .*$/m,
