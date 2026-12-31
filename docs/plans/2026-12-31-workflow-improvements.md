@@ -16,11 +16,11 @@ The original request is for recommendations. The v2.1 work below is the proposed
 
 ## Acceptance criteria
 
-R01 records the original request. R02–R13 break down the proposed v2.1 changes and safeguards. They become implementation criteria only upon Gate 2 approval. Pending rows describe future checks. Phase 1 observations appear separately below.
+R01 records the original request. R02–R13 track the v2.1 work approved at Gate 2. Phase 1 observations appear separately below.
 
 | ID | Original requirement | Task | Check | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R01 | “find the best ways to improve this workflow https://github.com/rb15297/prompt-engineer-workflow” | T6 | Independently trace each immediate recommendation to a reproduction, fix, test and remaining risk. Confirm the roadmap distinguishes measured facts from targets. | not run | Pending final review |
+| R01 | “find the best ways to improve this workflow https://github.com/rb15297/prompt-engineer-workflow” | T6 | Independently trace each immediate recommendation to a reproduction, fix, test and remaining risk. Confirm the roadmap distinguishes measured facts from targets. | Pass | Independent acceptance A4 traced immediate recommendations to reproductions, fixes, tests and residual risks. Future roadmap targets are explicitly unmeasured. |
 | R02 | Prevent reused checks from proving completion | T1 | A→B→C→A→B→C stops at acceptance. A→B→C→D→E→F completes for Enhanced. Exercise cross-task and nonadjacent reuse. | Pass | Reused IDs stop at acceptance and six distinct IDs complete. f584eaf (C2, C3). |
 | R03 | Reconcile conflicting profile facts | T1 | Enhanced checkpoint and pending current choice block implementation. A pending checkpoint still asks for a choice. Missing optional current profile preserves the recorded choice. | Pass | Conflicting profiles block while absent observations preserve the recorded profile. f584eaf (C2, C3). |
 | R04 | Never silently lose Enhanced acceptance evidence | T2 | Both reviews flag missing, malformed and empty tables. On the release plan, retain 18 IDs and R06 with the original header. A renamed header produces a visible structural finding. | Pass | Both reviewers flag malformed and mixed tables. Original 18 IDs and R06 warning preserved. ccf245d and 1ed4aaf (C2, C3). |
@@ -31,8 +31,8 @@ R01 records the original request. R02–R13 break down the proposed v2.1 changes
 | R09 | Preserve valid clients, aliases and default behavior | T5 | Check omitted, Standard, Enhanced and Auto on both tool names, schema parity, eight tool names and v3 result framing. | Pass | C4 at 1668873 verified eight tools, matching alias schemas, omitted and explicit profiles, Auto and v3 framing. |
 | R10 | Explain migration and recovery | T5 | Walk through examples for stale checkpoints, malformed tables, unresolved revisions and extra keys. Each gives the client a specific corrective action. | Pass | S5 and Q5 checked all four recovery instructions in [Updating existing clients and checkpoints](../../README.md#updating-existing-clients-and-checkpoints) at 1668873. |
 | R11 | Keep approval and review boundaries intact | T6 | Verify three fresh gates, separate task reviews, Enhanced independent acceptance and unchanged read-only flags. Review the diff for new file, Git, model or network access in workflow logic. | Pass | Gate messages and S1–S5 / Q1–Q5 recorded here. Final diff preserves templates and read-only flags. No workflow imports added for file, Git, model or network access. |
-| R12 | Prevent regressions across the server | T6 | Run C1–C6 on the final candidate. Record exact revision, working changes, counts, skips and exit codes. | not run | Recheck the extended count cases. |
-| R13 | Require current evidence before completion | T6 | Compare each row with its tested snapshot and reviews. Obtain fresh independent acceptance, then save and read back the local PR summary. | not run | Pending T6 |
+| R12 | Prevent regressions across the server | T6 | Run C1–C6 on the final candidate. Record exact revision, working changes, counts, skips and exit codes. | Pass | C1–C6 on clean f82204b exited 0. All 166 tests passed with no skips. |
+| R13 | Require current evidence before completion | T6 | Compare each row with its tested snapshot and reviews. Obtain fresh independent acceptance, then save and read back the local PR summary. | Pass | A4 completed before the local [summary](../pr/2026-12-31-workflow-improvements.md) was saved. Parent readback verified the candidate ID, migration steps, limits and test counts. |
 
 Run these commands from the repository root on Node 24.22.3 with the locked dependencies. C2 builds the stdio entry point required by C4. C5 also rebuilds through `pretest`. Use the existing Windows and Ubuntu CI matrix on Node 22 and 24 when remote execution is separately authorized. Report remote results separately.
 
@@ -121,7 +121,7 @@ Keep the shared inspection helper in `workflows/review-plan.ts`. Return the exis
 
 ## Scope boundary
 
-Only T1–T6 below are proposed for implementation. Effort is relative engineering effort, including tests. Priority reflects the risk of misleading a user about readiness.
+Only T1–T6 below were approved for local implementation. Effort is relative engineering effort, including tests. Priority reflects the risk of misleading a user about readiness.
 
 | Order | Group | Change | Benefit | Effort | Main risk and success measure |
 | --- | --- | --- | --- | --- | --- |
@@ -234,7 +234,7 @@ Document exactly which clients need changes. Remove unknown keys, send the inten
 
 ### T6 — Verify the candidate and summarize it locally
 
-- [ ] Rerun C1–C6 on the final candidate. Record branch, revision, staged, unstaged and untracked changes, commands and exit codes. Update this plan and prepare `docs/pr/YYYY-MM-DD-workflow-improvements.md` with the execution date after acceptance.
+- [x] Rerun C1–C6 on the final candidate. Record branch, revision, staged, unstaged and untracked changes, commands and exit codes. Update this plan and prepare `docs/pr/YYYY-MM-DD-workflow-improvements.md` with the execution date after acceptance.
 
 **First verification run** — Tested `a4eeebd8761ff86e84f6ffefbc582b671c85de5b` on `codex/workflow-reliability`, Linux with Node 24.22.3. No staged, unstaged or untracked changes before or after C1–C6. This run was superseded after independent review identified a second, malformed table that both reviewers skipped.
 
@@ -282,6 +282,21 @@ The full suite includes the focused and compatibility tests. The compiled MCP sm
 The full suite includes C3 and C4. Additional compiled MCP checks confirmed malformed input rejection and recovery, distinct proof chains, profile conflicts, damaged and intact tables, read-only flags and all result examples raised during review. In particular, `Failures 0` and `Failed (0)` remain unverified and `Failed (0) Errors (2)` blocks. The damaged secondary table produced a warning in both reviewers alongside the 18 valid IDs. Independent review A3 confirmed those corrections but identified `1 test failed`, `2 tests failed` and `4 passed ❌ Failed` as unverified instead of blocking. This run is superseded.
 
 **R06 follow-up** at `57250f1` — Reproduced all three phrases, then associated counts with the result across words such as “tests” and recognized explicit failures following another result. Added zero controls and positive cases. C2 and C3 passed with 52 focused tests. Both specification and quality reviews passed on the corrected implementation.
+
+**Final acceptance run** — `f82204b3de61dfaba23cfa64044365b7152e00a1`, branch `codex/workflow-reliability`, Linux, Node 24.22.3. The checkout was clean with no staged, unstaged or untracked files before or after C1–C6. This run supersedes all earlier runs. Only the plan evidence and local summary follow this tested revision.
+
+| Run | Outcome | Exit |
+| --- | --- | --- |
+| Final C1 | No type errors | 0 |
+| Final C2 | Server built successfully | 0 |
+| Final C3 | 52 focused tests passed | 0 |
+| Final C4 | 83 compatibility tests passed | 0 |
+| Final C5 | 166 tests passed, 18 more than baseline, zero failures, cancellations, skips or pending tests | 0 |
+| Final C6 | No whitespace errors from c9e56f8 | 0 |
+
+C5 includes C3 and C4. The compiled client checks repeated all prior controls. All three explicit failure examples raised blocking findings, zero-only counts remained unverified, and `4 passed, 0 failed` with evidence passed. Both reviewers detected the malformed secondary table, retained 18 original IDs and kept their approval boundaries. Both plan-build names rejected extra keys, accepted corrected Enhanced calls and retained their output schemas. Recycled proof stopped at acceptance and fresh proof completed.
+
+**Independent acceptance A4** — Specification and quality reviewers approved the final verification evidence in order. A fresh reviewer compared the original request, decisions and all 13 rows with the diff and final checks at `f82204b`. The reviewer confirmed R01–R12 and found no outstanding issues in scope. The parent then saved and verified the summary to close R13.
 
 Recheck the negative examples against corrected positive controls. Compare the final diff with the scope and protected files. Finish task reviews on the verification evidence. A fresh independent reviewer then checks the original request, approved decisions, every requirement and actual diff, including obligations omitted from this table. Record that verdict before writing the summary. The parent checks the saved summary and closes R13. Summarize user benefits, migration steps, verification and remaining limitations. Keep future roadmap targets distinct from measured outcomes.
 
