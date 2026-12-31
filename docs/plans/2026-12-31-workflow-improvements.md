@@ -4,7 +4,7 @@
 
 **Base** — [master at c9e56f8](https://github.com/rb15297/prompt-engineer-workflow/commit/c9e56f843f3308d3acfcc2165e1fdea4fb01a9a2) · server 2.0.0
 
-**Approval** — Gate 0 approved research. Gate 1 approved this plan. Gate 2 is pending for local work T1–T6 only.
+**Approval** — Gate 0 “Go” approved research. Gate 1 “go” approved the plan. Gate 2 “go” approved local T1–T6 on plan commit `8e241f1` (SHA-256 `190e887945217795e36f7475a80e814f9be959f49f09a9b214a3aab5222ea4a0`). The three approvals were distinct chat messages.
 
 ## Goal
 
@@ -21,15 +21,15 @@ R01 records the original request. R02–R13 break down the proposed v2.1 changes
 | ID | Original requirement | Task | Check | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | R01 | “find the best ways to improve this workflow https://github.com/rb15297/prompt-engineer-workflow” | T6 | Independently trace each immediate recommendation to a reproduction, fix, test and remaining risk. Confirm the roadmap distinguishes measured facts from targets. | not run | Pending final review |
-| R02 | Prevent reused checks from proving completion | T1 | A→B→C→A→B→C stops at acceptance. A→B→C→D→E→F completes for Enhanced. Exercise cross-task and nonadjacent reuse. | not run | Pending T1 |
-| R03 | Reconcile conflicting profile facts | T1 | Enhanced checkpoint and pending current choice block implementation. A pending checkpoint still asks for a choice. Missing optional current profile preserves the recorded choice. | not run | Pending T1 |
-| R04 | Never silently lose Enhanced acceptance evidence | T2 | Both reviews flag missing, malformed and empty tables. On the release plan, retain 18 IDs and R06 with the original header. A renamed header produces a visible structural finding. | not run | Pending T2 |
-| R05 | Respect the declared status of open decisions | T2 | D6–D11 in the implementation plan produce zero false blockers. Changing one status to Open blocks both reviews even when the resolution text says approved. | not run | Pending T2 |
-| R06 | Separate failures, unknown results and passing evidence | T3 | Test explicit failures, counts, formatting, unknowns, incomplete evidence and passing controls. Preserve every affected ID in findings. | not run | Pending T3 |
-| R07 | Compare the exact tested and current revisions | T4 | Matching named branches and abbreviated IDs remain unverified. Full equal, different, missing, dirty and incomparable IDs have distinct expected outcomes. | not run | Pending T4 |
-| R08 | Reject invalid plan-build options on both aliases | T5 | A typo, unknown key or invalid profile errors without a usable pack. A valid call immediately afterwards succeeds. | not run | Pending T5 |
-| R09 | Preserve valid clients, aliases and default behavior | T5 | Check omitted, Standard, Enhanced and Auto on both tool names, schema parity, eight tool names and v3 result framing. | not run | Pending T5 |
-| R10 | Explain migration and recovery | T5 | Walk through examples for stale checkpoints, malformed tables, unresolved revisions and extra keys. Each gives the client a specific corrective action. | not run | Pending T5 |
+| R02 | Prevent reused checks from proving completion | T1 | A→B→C→A→B→C stops at acceptance. A→B→C→D→E→F completes for Enhanced. Exercise cross-task and nonadjacent reuse. | Pass | Reused IDs stop at acceptance and six distinct IDs complete. f584eaf (C2, C3). |
+| R03 | Reconcile conflicting profile facts | T1 | Enhanced checkpoint and pending current choice block implementation. A pending checkpoint still asks for a choice. Missing optional current profile preserves the recorded choice. | Pass | Conflicting profiles block while absent observations preserve the recorded profile. f584eaf (C2, C3). |
+| R04 | Never silently lose Enhanced acceptance evidence | T2 | Both reviews flag missing, malformed and empty tables. On the release plan, retain 18 IDs and R06 with the original header. A renamed header produces a visible structural finding. | Pass | Both reviewers flag malformed and mixed tables. Original 18 IDs and R06 warning preserved. ccf245d (C2, C3). |
+| R05 | Respect the declared status of open decisions | T2 | D6–D11 in the implementation plan produce zero false blockers. Changing one status to Open blocks both reviews even when the resolution text says approved. | Pass | Six resolved entries accepted and explicit Open blocks. ccf245d (C2, C3). |
+| R06 | Separate failures, unknown results and passing evidence | T3 | Test explicit failures, counts, formatting, unknowns, incomplete evidence and passing controls. Preserve every affected ID in findings. | Pass | 19 result and evidence combinations preserve IDs and severity order. 594963d (C2, C3). |
+| R07 | Compare the exact tested and current revisions | T4 | Matching named branches and abbreviated IDs remain unverified. Full equal, different, missing, dirty and incomparable IDs have distinct expected outcomes. | Pass | Matched full IDs only. Abbreviations, matching labels and unequal lengths stay unverified. 9b9289a (C2–C4). |
+| R08 | Reject invalid plan-build options on both aliases | T5 | A typo, unknown key or invalid profile errors without a usable pack. A valid call immediately afterwards succeeds. | Pass | Both aliases return errors without a pack for unknown keys and bad profiles. A valid Enhanced request succeeds afterwards at 1668873 (C4). |
+| R09 | Preserve valid clients, aliases and default behavior | T5 | Check omitted, Standard, Enhanced and Auto on both tool names, schema parity, eight tool names and v3 result framing. | Pass | C4 at 1668873 verified eight tools, matching alias schemas, omitted and explicit profiles, Auto and v3 framing. |
+| R10 | Explain migration and recovery | T5 | Walk through examples for stale checkpoints, malformed tables, unresolved revisions and extra keys. Each gives the client a specific corrective action. | Pass | S5 and Q5 checked all four recovery instructions in [Updating existing clients and checkpoints](../../README.md#updating-existing-clients-and-checkpoints) at 1668873. |
 | R11 | Keep approval and review boundaries intact | T6 | Verify three fresh gates, separate task reviews, Enhanced independent acceptance and unchanged read-only flags. Review the diff for new file, Git, model or network access in workflow logic. | not run | Pending T6 |
 | R12 | Prevent regressions across the server | T6 | Run C1–C6 on the final candidate. Record exact revision, working changes, counts, skips and exit codes. | not run | Pending T6 |
 | R13 | Require current evidence before completion | T6 | Compare each row with its tested snapshot and reviews. Obtain fresh independent acceptance, then save and read back the local PR summary. | not run | Pending T6 |
@@ -59,7 +59,7 @@ The temporary checkout was prepared to run the Enhanced tool before research. Ph
 | c9e56f8 | `node tests/invoice.test.ts` | One additional test passed outside the sandbox | In the sandbox, MCP returned -32000 connection closed. The same command passed on retry with broader process access. |
 | c9e56f8 | `node --input-type=module` with in-memory calls to the compiled exports described in T1–T5 | Reproduced the four issue groups below | Behavioral gaps in passing code. These probes were exploratory, not committed tests. |
 | c9e56f8 | GitHub Actions [push run 50719185285](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/50719185285) | All four Ubuntu and Windows jobs passed | Existing remote evidence covers the base only |
-| c9e56f8 | `npm run build`, `npm test` | not run during Phase 1 | Writes compiled output and test fixtures. Run after Gate 2 before editing code. The initial tool setup build succeeded. |
+| c9e56f8 | `npm run build`, `npm test` | Gate 2 baseline, both exited 0 before implementation. 148 passed, 0 skipped on Node 24.22.3. | Deferred during Phase 1 because of writes. Full suite used working stdio outside the sandbox. |
 | c9e56f8 | Live Cursor behavior, token use and elapsed task time | not run | No live session was evaluated. The comparison suite measures emitted MCP instructions. |
 
 ### Reference implementations and constraints
@@ -153,7 +153,9 @@ For each task, give a fresh implementer its full instructions, approved decision
 
 ### T1 — Reconcile current evidence
 
-- [ ] Update `workflows/resume.ts`, `tests/resume.test.ts` and `skills/rpbw-handoff/SKILL.md`. Use `follows`, `evidenceStatus` and the existing action ordering. Run C2 and C3.
+- [x] Update `workflows/resume.ts`, `tests/resume.test.ts` and `skills/rpbw-handoff/SKILL.md`. Use `follows`, `evidenceStatus` and the existing action ordering. Run C2 and C3.
+
+**T1 verification** at `f584eaf` — Five new regression cases failed on the base. C2 and C3 then exited 0, with 40 individual tests confirmed and 6 additional handoff checks passing. Spec review S1 and quality review Q1 passed in order.
 
 Count each active proof once, including checks across tasks. Reject reused nonadjacent IDs, repeated dependencies, references to future steps and cycles. Preserve the prior failure and snapshot checks. On a collision request the earliest affected verification step with `verification_stale`. A failed check must still block. Compare checkpoint and observed copies of the same event without registering them twice. Tell the outgoing skill to record run IDs, prerequisites and the tested snapshot in its existing evidence column.
 
@@ -168,7 +170,9 @@ Replace the current recycled positive fixture with genuinely distinct runs. Reta
 
 ### T2 — Parse a plan once per request
 
-- [ ] Update `workflows/review-plan.ts`, `workflows/review-implementation.ts`, `tests/review-plan.test.ts` and `tests/review-implementation.test.ts`. Reuse heading, fenced-content, table and ID helpers. Run C2 and C3.
+- [x] Update `workflows/review-plan.ts`, `workflows/review-implementation.ts`, `tests/review-plan.test.ts` and `tests/review-implementation.test.ts`. Reuse heading, fenced-content, table and ID helpers. Run C2 and C3.
+
+**T2 verification** at `ccf245d` — Five original cases failed on the base. S2 found mixed-table omissions with two renamed columns. Q2 found a hidden unchecked task after nested headings. Reproduced and corrected both. C2 and C3 exited 0 with 46 individual tests passing. Replayed all eight historical plans. S2 and Q2 passed again in order.
 
 Retain the existing Enhanced indicators, including profile metadata and the baseline table. For Enhanced plans require a nonempty table with the six unique canonical columns. Surface missing, duplicated or renamed required headers and empty bodies as `incomplete_acceptance_rows` in both reviewers. Retain IDs from valid rows and existing duplicate-ID checks. Do not impose the table on ordinary Standard prose. An explicit Status or State takes precedence over narrative Resolution. Normalize Markdown around the status word before checking a trailing decision reference. Treat contradictory explicit statuses as unresolved.
 
@@ -181,7 +185,9 @@ Use read-only historical fixtures in the tests. Cover both directions of the sta
 
 ### T3 — Classify results conservatively
 
-- [ ] Update `workflows/review-implementation.ts` and `tests/review-implementation.test.ts` using the shared rows from T2. Run C2 and C3.
+- [x] Update `workflows/review-implementation.ts` and `tests/review-implementation.test.ts` using the shared rows from T2. Run C2 and C3.
+
+**T3 verification** at `594963d` — Confirmed missed failures and placeholder evidence before correction. S3 and Q3 identified zero-count labels and a decorated failure after a pass. Added controls for both. C2 and C3 exited 0 with 47 tests. S3 and Q3 passed in order on the corrected code.
 
 Keep planning-time `not run` legal. During acceptance, distinguish an explicit failure from missing proof. Recognize positive failure counts and decorated failures before testing pass markers. Avoid counting zero failures as a failure. Require affirmative passing evidence. Route unknown and skipped outcomes to `unrecorded_acceptance_results`. Do not infer semantic acceptance from a syntactically valid row.
 
@@ -195,7 +201,9 @@ Check each class with a requirement ID and include a passing label with blank ev
 
 ### T4 — Require concrete revision identity
 
-- [ ] Update `workflows/review-implementation.ts`, `skills/review-implementation/SKILL.md`, `tests/review-implementation.test.ts` and `tests/mcp-stdio.test.ts`. Check related assertions in `tests/repo-root.test.ts` and `tests/pack-format.test.ts`. Run C2–C4.
+- [x] Update `workflows/review-implementation.ts`, `skills/review-implementation/SKILL.md`, `tests/review-implementation.test.ts` and `tests/mcp-stdio.test.ts`. Check related assertions in `tests/repo-root.test.ts` and `tests/pack-format.test.ts`. Run C2–C4.
+
+**T4 verification** at `9b9289a` — A seven-character prefix incorrectly matched before the fix. C2 through C4 exited 0, 49 focused and 83 contract tests passed. Repeated C4 after the final skill wording. S4 and Q4 passed in order.
 
 ```ts
 const fullCommit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
@@ -207,7 +215,9 @@ Change the prefix-match assertions to explicit negative cases. In `tests/mcp-std
 
 ### T5 — Validate both aliases and document migration
 
-- [ ] Update `index.ts`, `tests/mcp-stdio.test.ts` and `README.md`. Follow the strict object pattern in `workflows/debug-workflow.ts` and keep shared handler registration. Run C2 and C4.
+- [x] Update `index.ts`, `tests/mcp-stdio.test.ts` and `README.md`. Follow the strict object pattern in `workflows/debug-workflow.ts` and keep shared handler registration. Run C2 and C4.
+
+**T5 verification** at `1668873` — The base returned Standard on both names for `profle`. The new tests reject malformed input and preserve the next valid call. C2 and C4 exited 0 with 83 tests passing and zero skips. S5 and Q5 passed in order.
 
 ```ts
 // Change only the plan-build input declaration. Retain all current descriptions.
