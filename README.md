@@ -363,6 +363,13 @@ On success, `content[0].text` contains the instructions and `structuredContent` 
 
 `hasProjectRules` is true when the pack includes project rules. Text-only clients can read the same metadata from the final three lines of the pack. Check for `BEGIN_PAYLOAD_JSON` and `END_PAYLOAD_JSON` around the single JSON line. Earlier occurrences may be part of the request or project rules.
 
+### Updating existing clients and checkpoints
+
+- **Plan-build calls.** Both `rpbw` and `rewrite_plan_build_workflow` reject extra keys. Correct typos such as `profle` to `profile` or remove unsupported fields. Resend the original `prompt`, `language`, `project_root`, complete `target_paths` if supplied and intended profile. Never retry Enhanced as Standard by dropping or changing `profile`.
+- **Stale checkpoints.** Give each check, review, acceptance rerun and summary a distinct `run` ID. In `after`, reference the preceding runs by their `run` values. The specification review references all check runs for that task, the quality review references its specification review, and final acceptance references all task quality reviews. Enhanced adds an independent review after acceptance. The summary references the last required run. Rerun steps with missing or stale proof and refresh dependent reviews. Never invent IDs to fill gaps.
+- **Enhanced plans.** Repair malformed Acceptance criteria tables with each header exactly once (`ID | Original requirement | Task | Check | Result | Evidence`). Give every requirement a unique ID, task and check. Use `not run` for pending checks. Record `passed` with concrete evidence or `failed` for a demonstrated failure. Ambiguous results remain unverified.
+- **Implementation reviews.** Resolve `tested_revision` and `current_revision` in the client to full commit IDs of the same length (40 or 64 hexadecimal digits). Leave unresolved revisions unverified. Check the working tree separately.
+
 ## Development
 
 - `npm test` compiles the server, runs the unit tests and connects an MCP client to the compiled server over stdio.

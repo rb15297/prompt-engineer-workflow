@@ -259,7 +259,6 @@ test("compiled server serves all eight tools", async (t) => {
 
   const workflow = await call(client, "rewrite_plan_build_workflow", plan);
   assert.deepEqual(await call(client, "rpbw", plan), workflow);
-  assert.deepEqual(await call(client, "rpbw", { ...plan, unknown: "ignored" }), workflow);
   assert.match(workflow.text, /root-cursorrules/);
   assert.deepEqual(workflow.payload, {
     version: 3, workflow: "sub_agent_three_phase", language: task.language, hasProjectRules: true,
@@ -383,7 +382,7 @@ test("the symlinked workflow executable answers initialization", {
   assert.equal((await client.listTools()).tools.length, 8);
 });
 
-test("both names default to Standard and select profiles independently per call", async t => {
+test("both plan-build aliases reject unknown keys and invalid profiles, then accept valid calls", async t => {
   const client = await startServer(t);
   const { tools } = await client.listTools();
   const names = ["rpbw", "rewrite_plan_build_workflow"];
@@ -396,13 +395,24 @@ test("both names default to Standard and select profiles independently per call"
     assert.equal(Object.hasOwn(inputSchema.properties!, "profile"), names.includes(name));
   }
   for (const name of names) {
-    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
-    assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
-    for (const profile of ["strict", "", null, true]) {
-      const result = await client.callTool({ name, arguments: { ...plan, profile } });
-      assert.equal(result.isError, true);
+    for (const invalid of [
+      { profle: "enhanced" },
+      { unknown: "ignored" },
+      { profile: "enhanced", unknown: true },
+      ...["strict", "", null, true].map(profile => ({ profile })),
+    ]) {
+      const result = await client.callTool({ name, arguments: { ...plan, ...invalid } });
+      assert.equal(result.isError, true, `${name} accepted ${JSON.stringify(invalid)}`);
+      assert.equal(result.structuredContent, undefined);
+      assert.ok(Array.isArray(result.content));
+      assert.equal(result.content.length, 1);
+      assert.equal(result.content[0].type, "text");
+      assert.match(result.content[0].text, /Invalid arguments/i);
+      assert.doesNotMatch(result.content[0].text, /# Prompt Engineer Workflow|BEGIN_PAYLOAD_JSON|root-cursorrules/);
     }
+    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
     assert.deepEqual(await call(client, name, plan), standard);
+    assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
   }
 });
 
