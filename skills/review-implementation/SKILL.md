@@ -23,7 +23,8 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
    - `approved_decisions`: optional approved clarifications and resolved design decisions.
    - `changes`: implementation diff or changed-files summary resolved read-only from the workspace (for example, `git diff`, `git status --short`, or commit summary).
    - `verification`: exact verification commands run, observed outputs, and exit outcomes (or an explicit statement if no checks were run).
-   - `tested_revision`, `current_revision`, and `working_tree_dirty`: optional git revision context resolved read-only (for example, `git rev-parse HEAD` and `git status --short`). Resolve abbreviated SHAs to full commit SHAs read-only where possible (for example, via `git rev-parse --verify <rev>`); any ambiguous (<7-character hex) or unverifiable/symbolic revision identity must remain `unverified` and never be assumed to match or upgraded to pass.
+   - `tested_revision`, `current_revision`, and `working_tree_dirty` are optional. Resolve abbreviated SHAs to full commit SHAs read-only where possible. On the client, resolve each revision independently (for example, `git rev-parse --verify --end-of-options '<rev>^{commit}'`). Never reconstruct the tested commit from a branch’s current tip. All unresolved abbreviations, symbolic labels, and ambiguous or unverifiable revisions must remain `unverified`.
+   - `matched` compares the supplied commit IDs only (40 or 64 hexadecimal digits, same length, case-insensitive). Never infer a clean working tree from equal IDs. Check separately with `git status --short` and omit `working_tree_dirty` if unknown.
    - `plan`: optional approved Standard or Enhanced plan text (including its `Acceptance criteria` table if present).
 
    If `request`, `changes`, or `verification` is missing, ask the user for it and wait without calling `review_implementation`. Never ask the MCP server to read artifact files from disk or execute git commands.
@@ -62,7 +63,7 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
 
    Calibration:
    - Missing tests for a stated requirement (for example, missing CSV escaping tests when CSV escaping or testing was requested) must be flagged and cannot be marked `met`.
-   - Verification run against a stale revision (`tested_revision` != `current_revision`) or an unverified dirty working tree (`working_tree_dirty: true`) is stale/unverified evidence and cannot prove requirements `met`.
+   - Verification run against a stale revision (different full IDs of the same length after case normalization) or an unverified dirty working tree (`working_tree_dirty: true`) is stale/unverified evidence and cannot prove requirements `met`.
    - Changes outside approved scope must be reported as scope findings.
    - If all requirements are implemented within approved scope with current passing verification at the reviewed revision, report all requirements `met`, zero findings (`None.`), and `ready` without inventing defects.
 

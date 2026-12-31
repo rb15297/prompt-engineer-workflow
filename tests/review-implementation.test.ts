@@ -523,23 +523,39 @@ test("inspectImplementationContext returns matched with zero checks for clean SH
   assert.deepEqual(crlfResult.structuralChecks, []);
 });
 
-test("inspectImplementationContext matches >=7-char SHA prefixes and flags <7-char or symbolic refs", () => {
-  // 7-char prefix matching full 40-char SHA (both directions, case-insensitive)
-  const shortTested = inspectImplementationContext({
-    testedRevision: FULL_SHA_A.slice(0, 7).toUpperCase(),
-    currentRevision: FULL_SHA_A,
-  });
-  assert.equal(shortTested.revisionStatus, "matched");
-  assert.deepEqual(shortTested.structuralChecks, []);
+test("inspectImplementationContext compares full commit IDs case-insensitively without assuming a clean tree", () => {
+  for (const sha of [FULL_SHA_A, "ab".repeat(32)]) {
+    const result = inspectImplementationContext({
+      testedRevision: ` ${sha.toUpperCase()} `,
+      currentRevision: sha,
+    });
+    assert.equal(result.revisionStatus, "matched");
+    assert.equal(result.workingTreeDirty, null);
+    assert.deepEqual(result.structuralChecks, []);
+  }
+});
 
-  const shortCurrent = inspectImplementationContext({
-    testedRevision: FULL_SHA_A,
-    currentRevision: FULL_SHA_A.slice(0, 10),
-  });
-  assert.equal(shortCurrent.revisionStatus, "matched");
-  assert.deepEqual(shortCurrent.structuralChecks, []);
+test("inspectImplementationContext leaves prefixes, identical abbreviations, labels and mixed ID lengths unverified", () => {
+  const prefix = FULL_SHA_A.slice(0, 7);
+  const sha256 = FULL_SHA_A + "b".repeat(24);
+  for (const [testedRevision, currentRevision] of [
+    [prefix.toUpperCase(), FULL_SHA_A],
+    [FULL_SHA_A, FULL_SHA_A.slice(0, 10)],
+    [prefix, prefix],
+    ["feature/export", "feature/export"],
+    [FULL_SHA_A, sha256],
+    ["c".repeat(64), FULL_SHA_A],
+    ["a".repeat(39), "a".repeat(39)],
+    ["b".repeat(63), "b".repeat(63)],
+    ["z".repeat(40), "z".repeat(40)],
+  ]) {
+    const result = inspectImplementationContext({ testedRevision, currentRevision });
+    assert.equal(result.revisionStatus, "unverified_revision", `${testedRevision} / ${currentRevision}`);
+    assert.deepEqual(result.structuralChecks.map((check) => check.code), ["unverified_tested_revision"]);
+  }
+});
 
-  // Ambiguous <7-char hex SHAs and symbolic/mutable refs
+test("inspectImplementationContext flags short and symbolic refs", () => {
   const unverifiableRevs = [
     "a1b2c3",
     "dead",
@@ -1037,7 +1053,9 @@ test("buildReviewImplementationSections produces valid payload and full mandator
   assert.match(sections.system, /stale revision/i);
   assert.match(sections.system, /outside approved scope|scope drift/i);
   assert.match(sections.system, /zero invented findings|zero findings/i);
-  assert.match(sections.system, /abbreviated SHAs/i);
+  assert.match(sections.system, /abbreviated SHAs.*independently/i);
+  assert.match(sections.system, /`matched`.*supplied commit IDs only/i);
+  assert.match(sections.system, /never infer a clean working tree/i);
   assert.match(sections.system, /ambiguous.*unverifiable.*`unverified`/i);
   assert.match(sections.system, /`blocking`/);
   assert.match(sections.system, /`major`/);

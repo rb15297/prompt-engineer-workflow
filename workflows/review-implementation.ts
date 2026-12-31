@@ -203,7 +203,7 @@ export function createReviewImplementationInputSchema(
           `tested_revision exceeds the ${MAX_IMPL_REVISION_CHARS}-character limit; inline inputs are not silently truncated`,
         )
         .optional()
-        .describe("Git commit SHA or revision identifier where verification was run"),
+        .describe("Full 40- or 64-digit hexadecimal commit ID where verification ran"),
       current_revision: z
         .string()
         .regex(/\S/, "Must contain non-whitespace text")
@@ -212,7 +212,7 @@ export function createReviewImplementationInputSchema(
           `current_revision exceeds the ${MAX_IMPL_REVISION_CHARS}-character limit; inline inputs are not silently truncated`,
         )
         .optional()
-        .describe("Current HEAD commit SHA or revision identifier being reviewed"),
+        .describe("Full 40- or 64-digit hexadecimal commit ID of the HEAD being reviewed"),
       working_tree_dirty: z
         .boolean()
         .optional()
@@ -258,28 +258,7 @@ const CARRIED_PLAN_CHECK_CODES = new Set<ImplementationCheckCode>([
   "incomplete_acceptance_rows",
 ]);
 
-const SHORT_HEX_SHA_PATTERN = /^[0-9a-f]{1,6}$/i;
-const CONCRETE_HEX_SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
-
-const SYMBOLIC_REVISION_LABELS = new Set<string>([
-  "head",
-  "@",
-  "main",
-  "master",
-  "develop",
-  "current",
-  "latest",
-  "local",
-  "working-tree",
-  "working tree",
-  "dirty",
-  "uncommitted",
-  "wip",
-  "unknown",
-  "tbd",
-  "n/a",
-  "none",
-]);
+const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
 function reportsFailure(result: string): boolean {
   // A failure can follow a passing count. Zero failures alone prove no pass.
@@ -299,32 +278,6 @@ function normalizeOptionalString(value?: string): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function describeUnverifiableRevision(revision: string): string | null {
-  const lower = revision.toLowerCase();
-  if (SHORT_HEX_SHA_PATTERN.test(lower)) {
-    return `"${revision}" is an abbreviated SHA shorter than 7 hex characters`;
-  }
-  if (
-    SYMBOLIC_REVISION_LABELS.has(lower) ||
-    /^head[~^]/i.test(lower) ||
-    /^@[~^]/i.test(lower) ||
-    /^origin\//i.test(lower) ||
-    /^refs\/heads\//i.test(lower)
-  ) {
-    return `"${revision}" is a symbolic, mutable, or unverifiable revision label`;
-  }
-  return null;
-}
-
-function revisionsMatch(tested: string, current: string): boolean {
-  const a = tested.toLowerCase();
-  const b = current.toLowerCase();
-  if (CONCRETE_HEX_SHA_PATTERN.test(a) && CONCRETE_HEX_SHA_PATTERN.test(b)) {
-    return a.startsWith(b) || b.startsWith(a);
-  }
-  return a === b;
 }
 
 function cleanMarkdownCell(value: string): string {
@@ -358,7 +311,7 @@ export function inspectImplementationContext(
 
   const structuralChecks: ImplementationCheck[] = [];
 
-  const addDirtyTreeCheck = () => {
+  if (workingTreeDirty === true) {
     structuralChecks.push({
       code: "unverified_dirty_tree",
       severity: "major",
@@ -368,7 +321,7 @@ export function inspectImplementationContext(
       proposedCorrection:
         "Commit or stash uncommitted changes, re-run verification on a clean working tree, or keep affected requirements unverified.",
     });
-  };
+  }
 
   let revisionStatus: RevisionStatus;
 
@@ -383,62 +336,34 @@ export function inspectImplementationContext(
         "Record the exact commit SHA where verification commands ran (or resolve it read-only), or leave revision-dependent requirements unverified.",
     });
     revisionStatus = "missing_tested_revision";
-    if (workingTreeDirty === true) {
-      addDirtyTreeCheck();
-    }
+  } else if (
+    !FULL_COMMIT_ID.test(testedRevision) ||
+    (currentRevision !== null &&
+      (!FULL_COMMIT_ID.test(currentRevision) || testedRevision.length !== currentRevision.length))
+  ) {
+    structuralChecks.push({
+      code: "unverified_tested_revision",
+      severity: "major",
+      section: "Verification evidence",
+      evidence: `Cannot compare tested_revision "${testedRevision}"${currentRevision === null ? "" : ` with current_revision "${currentRevision}"`}. Each supplied commit ID must have 40 or 64 hexadecimal digits and both IDs must have the same length.`,
+      proposedCorrection:
+        "Resolve each revision independently to a full commit ID using read-only client tools. Leave affected requirements unverified if identity remains uncertain.",
+    });
+    revisionStatus = "unverified_revision";
+  } else if (currentRevision !== null && testedRevision.toLowerCase() !== currentRevision.toLowerCase()) {
+    structuralChecks.push({
+      code: "stale_tested_revision",
+      severity: "blocking",
+      section: "Verification evidence",
+      evidence: `Verification ran on tested_revision "${testedRevision}", which does not match current_revision "${currentRevision}".`,
+      proposedCorrection:
+        "Re-run verification against the current revision and provide updated verification evidence before treating affected requirements as met.",
+    });
+    revisionStatus = "stale";
+  } else if (workingTreeDirty === true) {
+    revisionStatus = "unverified_dirty";
   } else {
-    const testedIssue = describeUnverifiableRevision(testedRevision);
-    const currentIssue =
-      currentRevision !== null
-        ? describeUnverifiableRevision(currentRevision)
-        : null;
-
-    if (testedIssue !== null || currentIssue !== null) {
-      const reasons: string[] = [];
-      if (testedIssue !== null) {
-        reasons.push(`tested_revision ${testedIssue}`);
-      }
-      if (currentIssue !== null) {
-        reasons.push(`current_revision ${currentIssue}`);
-      }
-      structuralChecks.push({
-        code: "unverified_tested_revision",
-        severity: "major",
-        section: "Verification evidence",
-        evidence: `Revision identity cannot be verified: ${reasons.join("; ")}. Abbreviated <7-character SHAs and mutable or symbolic refs cannot establish commit identity.`,
-        proposedCorrection:
-          "Resolve abbreviated or symbolic refs to full commit SHAs read-only where possible; if commit identity remains ambiguous or unverifiable, leave revision-dependent requirements unverified.",
-      });
-      revisionStatus = "unverified_revision";
-      if (workingTreeDirty === true) {
-        addDirtyTreeCheck();
-      }
-    } else if (currentRevision !== null) {
-      if (!revisionsMatch(testedRevision, currentRevision)) {
-        structuralChecks.push({
-          code: "stale_tested_revision",
-          severity: "blocking",
-          section: "Verification evidence",
-          evidence: `Verification ran on tested_revision "${testedRevision}", which does not match current_revision "${currentRevision}".`,
-          proposedCorrection:
-            "Re-run verification against the current revision and provide updated verification evidence before treating affected requirements as met.",
-        });
-        revisionStatus = "stale";
-        if (workingTreeDirty === true) {
-          addDirtyTreeCheck();
-        }
-      } else if (workingTreeDirty === true) {
-        addDirtyTreeCheck();
-        revisionStatus = "unverified_dirty";
-      } else {
-        revisionStatus = "matched";
-      }
-    } else if (workingTreeDirty === true) {
-      addDirtyTreeCheck();
-      revisionStatus = "unverified_dirty";
-    } else {
-      revisionStatus = "uncompared";
-    }
+    revisionStatus = currentRevision === null ? "uncompared" : "matched";
   }
 
   let planFormat: ImplementationPlanFormat = "none";
@@ -626,7 +551,7 @@ export function buildReviewImplementationSections(
 
   const nextSteps = `Perform a strictly read-only independent implementation acceptance review against the original request${hasApprovedDecisions ? " and approved decisions" : ""}.
 Do NOT edit or create repository files, do NOT approve or ship work, do NOT replace required per-task spec-compliance or code-quality reviews, and NEVER upgrade a missing or unrun check to pass.
-Resolve abbreviated SHAs to full commit SHAs read-only where possible, and keep any ambiguous or unverifiable revision identity \`unverified\`.
+Resolve abbreviated SHAs to full commit SHAs independently using read-only client tools. Keep any unresolved revision identity \`unverified\`.
 Output a per-requirement \`met\`/\`unmet\`/\`unverified\` assessment, impact-ordered findings (\`blocking\`, \`major\`, \`minor\`, \`suggestion\`), and one overall recommendation (\`ready\`, \`needs_revision\`, or \`blocked\`).
 Then stop and return control to the user.`;
 
@@ -647,9 +572,9 @@ Then stop and return control to the user.`;
    - Never upgrade a missing, unrun, skipped, or stale check to \`met\` or pass.
 
 3. Revision currency & SHA resolution:
-   - Resolve abbreviated SHAs to full SHAs read-only where possible (for example, via read-only git inspection in the workspace).
-   - Any ambiguous (<7-character hex) or unverifiable/symbolic revision identity must remain \`unverified\`.
-   - Flag verification run against a stale revision (\`tested_revision\` != \`current_revision\`) or an unverified dirty working tree (\`working_tree_dirty: true\`).
+   - Resolve abbreviated SHAs to full commit SHAs independently using read-only client tools. Keep unresolved abbreviations, symbolic labels, and ambiguous or unverifiable revisions \`unverified\`.
+   - \`matched\` compares the supplied commit IDs only (40 or 64 hexadecimal digits, same length, case-insensitive). Never infer a clean working tree from equal IDs. Check it separately and leave unknown state unreported.
+   - Flag verification run against a stale revision (different full IDs of the same length after case normalization) or an unverified dirty working tree (\`working_tree_dirty: true\`).
 
 4. Gap detection & calibration:
    - **Missing tests for stated requirements**: flag untested requirements as gaps (for example, missing CSV escaping tests when CSV export or CSV escaping is requested).
