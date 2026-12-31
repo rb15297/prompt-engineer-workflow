@@ -722,7 +722,7 @@ export function createServer(): McpServer {
     }
   };
 
-  const planBuildSchema = toolInput({
+  const planBuildSchema = z.strictObject({
     profile: profileSchema.default("standard").describe(
       "Standard (RPBW) loads all rules within limits. Enhanced (RPBW+) adds clarification, evidence, recovery, final review and target_paths filtering. Auto selects a profile from the request or asks you to choose.",
     ),

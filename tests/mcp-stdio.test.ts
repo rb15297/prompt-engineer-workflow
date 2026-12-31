@@ -259,7 +259,6 @@ test("compiled server serves all eight tools", async (t) => {
 
   const workflow = await call(client, "rewrite_plan_build_workflow", plan);
   assert.deepEqual(await call(client, "rpbw", plan), workflow);
-  assert.deepEqual(await call(client, "rpbw", { ...plan, unknown: "ignored" }), workflow);
   assert.match(workflow.text, /root-cursorrules/);
   assert.deepEqual(workflow.payload, {
     version: 3, workflow: "sub_agent_three_phase", language: task.language, hasProjectRules: true,
@@ -383,7 +382,7 @@ test("the symlinked workflow executable answers initialization", {
   assert.equal((await client.listTools()).tools.length, 8);
 });
 
-test("both names default to Standard and select profiles independently per call", async t => {
+test("both plan-build aliases reject unknown keys and invalid profiles, then accept valid calls", async t => {
   const client = await startServer(t);
   const { tools } = await client.listTools();
   const names = ["rpbw", "rewrite_plan_build_workflow"];
@@ -396,13 +395,24 @@ test("both names default to Standard and select profiles independently per call"
     assert.equal(Object.hasOwn(inputSchema.properties!, "profile"), names.includes(name));
   }
   for (const name of names) {
-    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
-    assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
-    for (const profile of ["strict", "", null, true]) {
-      const result = await client.callTool({ name, arguments: { ...plan, profile } });
-      assert.equal(result.isError, true);
+    for (const invalid of [
+      { profle: "enhanced" },
+      { unknown: "ignored" },
+      { profile: "enhanced", unknown: true },
+      ...["strict", "", null, true].map(profile => ({ profile })),
+    ]) {
+      const result = await client.callTool({ name, arguments: { ...plan, ...invalid } });
+      assert.equal(result.isError, true, `${name} accepted ${JSON.stringify(invalid)}`);
+      assert.equal(result.structuredContent, undefined);
+      assert.ok(Array.isArray(result.content));
+      assert.equal(result.content.length, 1);
+      assert.equal(result.content[0].type, "text");
+      assert.match(result.content[0].text, /Invalid arguments/i);
+      assert.doesNotMatch(result.content[0].text, /# Prompt Engineer Workflow|BEGIN_PAYLOAD_JSON|root-cursorrules/);
     }
+    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
     assert.deepEqual(await call(client, name, plan), standard);
+    assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
   }
 });
 
@@ -860,19 +870,20 @@ const completedEnhancedPlan = cleanEnhancedPlan
   .replace("- [ ] T1:", "- [x] T1:")
   .replace("- [ ] T2:", "- [x] T2:");
 
+const reviewCommit = "abc1234567890def1234567890abcdef12345678";
+
 test("review_implementation reviews completed work with an Enhanced plan, approved decisions, matched revision, and project rules", async (t) => {
   const client = await startServer(t);
   await client.listTools();
-  const sha = "abc1234567890def1234567890abcdef12345678";
   const result = await call(client, "review_implementation", {
     request: "Add CSV export for all filtered invoice rows across pages in the current sort order.",
     changes: "Added src/invoices/csv.ts and tests/csv-export.test.ts using the existing filtered invoice query.",
-    verification: `Ran npm test -- csv-export csv-privacy at ${sha}: 14 passed, 0 failed.`,
+    verification: `Ran npm test -- csv-export csv-privacy at ${reviewCommit}: 14 passed, 0 failed.`,
     language: "TypeScript",
     approved_decisions: "Exclude internal notes from exported columns and reuse the existing filtered invoice query.",
     plan: completedEnhancedPlan,
-    tested_revision: sha,
-    current_revision: sha,
+    tested_revision: reviewCommit,
+    current_revision: reviewCommit,
     working_tree_dirty: false,
     project_root: fixture,
   });
@@ -889,8 +900,8 @@ test("review_implementation reviews completed work with an Enhanced plan, approv
     replacesTaskReviews: false,
     planFormat: "enhanced",
     requirementIds: ["R01", "R02"],
-    testedRevision: sha,
-    currentRevision: sha,
+    testedRevision: reviewCommit,
+    currentRevision: reviewCommit,
     workingTreeDirty: false,
     revisionStatus: "matched",
     structuralChecks: [],
@@ -913,8 +924,8 @@ test("review_implementation flags stale revision, unverified dirty tree, missing
   const staleAndIncomplete = await call(client, "review_implementation", {
     ...baseArgs,
     plan: cleanEnhancedPlan,
-    tested_revision: "1111111",
-    current_revision: "2222222",
+    tested_revision: "1".repeat(40),
+    current_revision: "2".repeat(40),
     working_tree_dirty: true,
   });
   assert.equal(staleAndIncomplete.payload.hasProjectRules, false);
@@ -939,8 +950,8 @@ test("review_implementation flags stale revision, unverified dirty tree, missing
 
   const dirty = await call(client, "review_implementation", {
     ...baseArgs,
-    tested_revision: "abc1234",
-    current_revision: "abc1234567890",
+    tested_revision: reviewCommit,
+    current_revision: reviewCommit,
     working_tree_dirty: true,
   });
   assert.equal(dirty.payload.hasProjectRules, false);
@@ -954,12 +965,12 @@ test("review_implementation flags stale revision, unverified dirty tree, missing
 
   const missingTested = await call(client, "review_implementation", {
     ...baseArgs,
-    current_revision: "abc1234567890",
+    current_revision: reviewCommit,
     working_tree_dirty: false,
   });
   assert.equal(missingTested.payload.hasProjectRules, false);
   assert.equal(missingTested.payload.testedRevision, null);
-  assert.equal(missingTested.payload.currentRevision, "abc1234567890");
+  assert.equal(missingTested.payload.currentRevision, reviewCommit);
   assert.equal(missingTested.payload.revisionStatus, "missing_tested_revision");
   assert.deepEqual(
     (missingTested.payload.structuralChecks as Array<{ code: string }>).map(check => check.code),
@@ -968,8 +979,8 @@ test("review_implementation flags stale revision, unverified dirty tree, missing
 
   const shortSha = await call(client, "review_implementation", {
     ...baseArgs,
-    tested_revision: "abc12",
-    current_revision: "abc1234567890",
+    tested_revision: reviewCommit.slice(0, 7),
+    current_revision: reviewCommit,
     working_tree_dirty: false,
   });
   assert.equal(shortSha.payload.hasProjectRules, false);
@@ -987,10 +998,10 @@ test("review_implementation filters project rules with target_paths when project
   const baseArgs = {
     request: "Update invoice export and documentation.",
     changes: "Edited docs/guide.md and src/invoices/csv.ts.",
-    verification: "npm test passed at abc1234.",
+    verification: `npm test passed at ${reviewCommit}.`,
     language: "TypeScript",
-    tested_revision: "abc1234",
-    current_revision: "abc1234",
+    tested_revision: reviewCommit,
+    current_revision: reviewCommit,
     working_tree_dirty: false,
     project_root: comparisonProject,
   };
@@ -1034,8 +1045,8 @@ test("review_implementation preserves embedded payload markers inside request, c
     changes,
     verification,
     language: "TypeScript",
-    tested_revision: "abc1234",
-    current_revision: "abc1234",
+    tested_revision: reviewCommit,
+    current_revision: reviewCommit,
     working_tree_dirty: false,
   });
   assert.ok(result.text.includes(request));
@@ -1054,8 +1065,8 @@ test("review_implementation preserves embedded payload markers inside request, c
     replacesTaskReviews: false,
     planFormat: "none",
     requirementIds: [],
-    testedRevision: "abc1234",
-    currentRevision: "abc1234",
+    testedRevision: reviewCommit,
+    currentRevision: reviewCommit,
     workingTreeDirty: false,
     revisionStatus: "matched",
     structuralChecks: [],
@@ -1070,8 +1081,8 @@ test("review_implementation rejects invalid and oversized inputs without silent 
     changes: "Added src/invoices/csv.ts and tests/csv-export.test.ts.",
     verification: "npm test passed (10 passed).",
     language: "TypeScript",
-    tested_revision: "abc1234",
-    current_revision: "abc1234",
+    tested_revision: reviewCommit,
+    current_revision: reviewCommit,
     working_tree_dirty: false,
   };
   const oversizedCombined = {

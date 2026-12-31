@@ -424,7 +424,9 @@ test("review-implementation pack enforces met/unmet/unverified, SHA resolution, 
   }
   assert.match(instructions, /missing proof[^\n]*`unverified`[^\n]*demonstrated failure[^\n]*`unmet`/i);
   assert.match(instructions, /never upgrade[^\n]*missing[^\n]*pass/i);
-  assert.match(instructions, /resolve abbreviated SHAs to full/i);
+  assert.match(instructions, /resolve abbreviated SHAs to full.*read-only/i);
+  assert.match(instructions, /`matched`.*supplied commit IDs only/i);
+  assert.match(instructions, /never infer a clean working tree/i);
   assert.match(instructions, /ambiguous[^\n]*unverifiable[^\n]*`unverified`/i);
   assert.match(instructions, /stale revision/i);
   assert.match(instructions, /working_tree_dirty: true/i);

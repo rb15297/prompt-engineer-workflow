@@ -11,6 +11,7 @@ import {
   implementationCheckSchema,
   implementationFindingSchema,
   inspectImplementationContext,
+  inspectPlanStructure,
   MAX_IMPL_CHANGES_CHARS,
   MAX_IMPL_DECISIONS_CHARS,
   MAX_IMPL_LANGUAGE_CHARS,
@@ -522,23 +523,39 @@ test("inspectImplementationContext returns matched with zero checks for clean SH
   assert.deepEqual(crlfResult.structuralChecks, []);
 });
 
-test("inspectImplementationContext matches >=7-char SHA prefixes and flags <7-char or symbolic refs", () => {
-  // 7-char prefix matching full 40-char SHA (both directions, case-insensitive)
-  const shortTested = inspectImplementationContext({
-    testedRevision: FULL_SHA_A.slice(0, 7).toUpperCase(),
-    currentRevision: FULL_SHA_A,
-  });
-  assert.equal(shortTested.revisionStatus, "matched");
-  assert.deepEqual(shortTested.structuralChecks, []);
+test("inspectImplementationContext compares full commit IDs case-insensitively without assuming a clean tree", () => {
+  for (const sha of [FULL_SHA_A, "ab".repeat(32)]) {
+    const result = inspectImplementationContext({
+      testedRevision: ` ${sha.toUpperCase()} `,
+      currentRevision: sha,
+    });
+    assert.equal(result.revisionStatus, "matched");
+    assert.equal(result.workingTreeDirty, null);
+    assert.deepEqual(result.structuralChecks, []);
+  }
+});
 
-  const shortCurrent = inspectImplementationContext({
-    testedRevision: FULL_SHA_A,
-    currentRevision: FULL_SHA_A.slice(0, 10),
-  });
-  assert.equal(shortCurrent.revisionStatus, "matched");
-  assert.deepEqual(shortCurrent.structuralChecks, []);
+test("inspectImplementationContext leaves prefixes, identical abbreviations, labels and mixed ID lengths unverified", () => {
+  const prefix = FULL_SHA_A.slice(0, 7);
+  const sha256 = FULL_SHA_A + "b".repeat(24);
+  for (const [testedRevision, currentRevision] of [
+    [prefix.toUpperCase(), FULL_SHA_A],
+    [FULL_SHA_A, FULL_SHA_A.slice(0, 10)],
+    [prefix, prefix],
+    ["feature/export", "feature/export"],
+    [FULL_SHA_A, sha256],
+    ["c".repeat(64), FULL_SHA_A],
+    ["a".repeat(39), "a".repeat(39)],
+    ["b".repeat(63), "b".repeat(63)],
+    ["z".repeat(40), "z".repeat(40)],
+  ]) {
+    const result = inspectImplementationContext({ testedRevision, currentRevision });
+    assert.equal(result.revisionStatus, "unverified_revision", `${testedRevision} / ${currentRevision}`);
+    assert.deepEqual(result.structuralChecks.map((check) => check.code), ["unverified_tested_revision"]);
+  }
+});
 
-  // Ambiguous <7-char hex SHAs and symbolic/mutable refs
+test("inspectImplementationContext flags short and symbolic refs", () => {
   const unverifiableRevs = [
     "a1b2c3",
     "dead",
@@ -751,6 +768,212 @@ test("inspectImplementationContext detects Enhanced plan failures, unrecorded re
   assert.match(uncheckedCheck.evidence, /T2/);
 });
 
+function inspectBoth(plan: string) {
+  return [
+    inspectPlanStructure(plan),
+    inspectImplementationContext({ plan, testedRevision: FULL_SHA_A, currentRevision: FULL_SHA_A }),
+  ] as const;
+}
+
+test("failure counts distinguish zero from positive counts before and after the label", () => {
+  for (const format of [
+    "Failures #", "Failed (#)", "Fail: #", "Errors=[#]", "# failed", "Failed — #",
+    "Failed (0) / # errors", "0 failures, # errors", "Failed (0) # errors",
+    "Passed 7 Failed #", "Failed (0) Errors (#)", "7 passed # failed",
+    "# test failed", "# tests failed", "# checks failed", "4 passed ❌ Failed (#)",
+  ]) {
+    for (const count of ["0", "2"]) {
+      const label = format.replace("#", count);
+      const plan = CLEAN_DONE_ENHANCED_PLAN.replace("| pass |", `| ${label} |`);
+      const [, review] = inspectBoth(plan);
+      assert.deepEqual(
+        review.structuralChecks.map(c => c.code),
+        [count === "0" ? "unrecorded_acceptance_results" : "failed_acceptance_results"],
+        label,
+      );
+      assert.match(review.structuralChecks[0].evidence, /R1/);
+    }
+  }
+});
+
+test("explicit failures block even after a pass or a count of tests", () => {
+  for (const label of ["1 test failed", "2 tests failed", "4 passed ❌ Failed", "Test failed", "3 tests passed 1 test failed"]) {
+    const plan = CLEAN_DONE_ENHANCED_PLAN.replace("| pass |", `| ${label} |`);
+    const [, review] = inspectBoth(plan);
+    assert.equal(review.structuralChecks[0]?.code, "failed_acceptance_results", label);
+    assert.match(review.structuralChecks[0].evidence, /R1/);
+  }
+});
+
+test("implementation review prioritizes failures and requires affirmative passes with evidence", () => {
+  const plan = CLEAN_DONE_ENHANCED_PLAN.replace(
+    /^\| R1 .*\n\| R2 .*$/m,
+    `| R1 | Export | T1 | test | Failed | log |
+| R2 | Export | T1 | test | 1 failed | log |
+| R3 | Export | T1 | test | ❌ **Failed** | — |
+| R4 | Export | T1 | test | 4 passed, 1 failed | log |
+| R5 | Export | T1 | test | 0 failed | log |
+| R6 | Export | T1 | test | 0 passed, 0 failed | log |
+| R7 | Export | T1 | test | 10 passed, 2 skipped | log |
+| R8 | Export | T1 | test | unknown | log |
+| R9 | Export | T1 | test | not run | — |
+| R10 | Export | T1 | test | Passed | |
+| R11 | Export | T1 | test | Pass | log |
+| R12 | Export | T1 | test | Passed | log |
+| R13 | Export | T1 | test | 4 passed, 0 failed | log |
+| R14 | Export | T1 | test | Pass | not run |
+| R15 | Export | T1 | test | Failed: 0 | log |
+| R16 | Export | T1 | test | 4 passed, ❌ Failed | log |
+| R17 | Export | T1 | test | Fail: 0 | log |
+| R18 | Export | T1 | test | Fail=0 | log |
+| R19 | Export | T1 | test | Fail: 1 | log |`,
+  );
+  const [structure, implementation] = inspectBoth(plan);
+  assert.deepEqual(structure.structuralChecks, []);
+  assert.deepEqual(
+    implementation.structuralChecks.map(({ code, severity, evidence }) => ({
+      code,
+      severity,
+      ids: evidence.match(/R\d+/g),
+    })),
+    [
+      {
+        code: "failed_acceptance_results",
+        severity: "blocking",
+        ids: ["R1", "R2", "R3", "R4", "R16", "R19"],
+      },
+      {
+        code: "unrecorded_acceptance_results",
+        severity: "major",
+        ids: ["R5", "R6", "R7", "R8", "R9", "R10", "R14", "R15", "R17", "R18"],
+      },
+    ],
+  );
+});
+
+test("nested canonical headings preserve unfinished work in the enclosing Tasks section", () => {
+  const plan = CLEAN_DONE_ENHANCED_PLAN.replace("- [x] T2", "### Decisions\n\n### T2\n- [ ] T2")
+    .replace("Single session complete.", "- [ ] Unrelated handoff note");
+  const [, implementation] = inspectBoth(plan);
+  const check = implementation.structuralChecks.find((c) => c.code === "unchecked_plan_tasks");
+  assert.match(check?.evidence ?? "", /T2/);
+  assert.doesNotMatch(check?.evidence ?? "", /Unrelated/);
+});
+
+test("both reviews retain release requirements and flag a renamed Evidence column", () => {
+  const plan = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../docs/plans/2026-12-21-v2.0-release.md"),
+    "utf8",
+  );
+  const [structure, implementation] = inspectBoth(plan);
+  assert.deepEqual(structure.structuralChecks, []);
+  assert.equal(structure.requirementIds.length, 18);
+  assert.deepEqual(implementation.requirementIds, structure.requirementIds);
+  const [check] = implementation.structuralChecks;
+  assert.equal(check.code, "unrecorded_acceptance_results");
+  assert.match(check.evidence, /R06.*Unverified/);
+  for (const result of inspectBoth(plan.replace("| Evidence |", "| Proof |"))) {
+    assert.equal(result.planFormat, "enhanced");
+    assert.ok(result.structuralChecks.some((c) => c.code === "incomplete_acceptance_rows"));
+  }
+});
+
+test("a valid table cannot hide a second requirement table with renamed headers", () => {
+  const supplemental = [
+    "| Check | Exact command | Expected outcome |",
+    "| --- | --- | --- |",
+    "| C1 | npm test | Success |",
+  ].join("\n");
+  const insert = (table: string) => CLEAN_DONE_ENHANCED_PLAN.replace(
+    "## Research context", table + "\n\n## Research context",
+  );
+  for (const label of ["C1", "R1"]) {
+    for (const result of inspectBoth(insert(supplemental.replace("C1", label)))) {
+      assert.deepEqual(result.structuralChecks, []);
+    }
+  }
+  for (const [header, id, missing] of [
+    ["| ID | Requirement | Task | Check | Outcome | Proof |", "R3", "Original requirement, Result, Evidence"],
+    ["| Ref | Description | Work | Test | Outcome | Proof |", "R3", "Original requirement, Task, Check, Result, Evidence"],
+    ["| ID | Description | Work | Check | Result | Proof |", "REQ-3", "Original requirement, Task, Evidence"],
+  ]) {
+    const malformed = [
+      header,
+      "| --- | --- | --- | --- | --- | --- |",
+      `| ${id} | Test | T1 | test | failed | log |`,
+    ].join("\n");
+    for (const result of inspectBoth(insert(malformed))) {
+      assert.deepEqual(result.requirementIds, ["R1", "R2"]);
+      const finding = result.structuralChecks.find(c => c.code === "incomplete_acceptance_rows");
+      assert.ok(finding?.evidence.includes(missing), header);
+    }
+  }
+});
+
+test("both reviews recognize six resolved decisions and block an explicit Open despite Approved prose", () => {
+  const plan = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../docs/plans/2026-12-19-review-implementation.md"),
+    "utf8",
+  );
+  assert.equal(plan.match(/\*\*Resolved\*\* \(D\d+\)/g)?.length, 6);
+  for (const result of inspectBoth(plan)) {
+    assert.deepEqual(result.structuralChecks.filter((c) => c.severity === "blocking"), []);
+  }
+  const reopened = plan.replace(/^(\| OD-1 \|[^|]+\|).*\*\*Resolved\*\* \(D6\)/m, "$1 Approved | **Open**");
+  for (const result of inspectBoth(reopened)) {
+    const [check] = result.structuralChecks;
+    assert.equal(check.code, "unresolved_open_decisions");
+    assert.equal(check.severity, "blocking");
+    assert.match(check.evidence, /OD-1.*Approved.*Open/);
+    assert.doesNotMatch(check.evidence, /OD-[2-6]/);
+  }
+});
+
+test("both reviews flag incomplete Enhanced tables even when a fenced example is complete", () => {
+  const header = "| ID | Original requirement | Task | Check | Result | Evidence |";
+  const separator = "| --- | --- | --- | --- | --- | --- |";
+  const row = "| R1 | Handle a \\| b | T1 | test | pass | log |";
+  const table = `${header}\n${separator}\n${row}`;
+  for (const body of [
+    "",
+    `${header}\n${separator}`,
+    `${header}\n${separator}\n| | | | | | |`,
+    table.replace(" Evidence |", ""),
+    table.replace("Evidence |", "Evidence | **Evidence** |"),
+  ]) {
+    const plan = `Profile: Enhanced
+## Acceptance criteria
+${body}
+
+~~~markdown
+${table}
+~~~`.replaceAll("\n", "\r\n");
+    for (const result of inspectBoth(plan)) {
+      const check = result.structuralChecks.find((c) => c.code === "incomplete_acceptance_rows");
+      assert.equal(check?.severity, "major", body);
+    }
+  }
+  const mixed = `Profile: Enhanced
+## Acceptance criteria
+${table.replace("Result | Evidence", "Outcome | Proof")}
+
+${table}
+${row.replace("R1", "r1").replace("pass", "failed")}`.replaceAll("\n", "\r\n");
+  const results = inspectBoth(mixed);
+  for (const result of results) {
+    assert.deepEqual(result.requirementIds, ["R1"]);
+    assert.ok(result.structuralChecks.some((c) => c.code === "incomplete_acceptance_rows"));
+    assert.ok(result.structuralChecks.some((c) => c.code === "duplicate_requirement_ids"));
+  }
+  assert.equal(results[1].structuralChecks[0].code, "failed_acceptance_results");
+  assert.match(results[1].structuralChecks[0].evidence, /row 2 \(r1\)/);
+  const renamed = mixed.replace("Original requirement", "Requirement").replace("Outcome", "Result");
+  for (const result of inspectBoth(renamed)) {
+    const check = result.structuralChecks.find((c) => c.code === "incomplete_acceptance_rows");
+    assert.match(check?.evidence ?? "", /Original requirement, Evidence/);
+  }
+});
+
 test("inspectImplementationContext ignores fenced code blocks and supports standard, unstructured, and omitted plans", () => {
   const planWithFences = CLEAN_DONE_ENHANCED_PLAN.replace(
     "Single session complete.",
@@ -892,7 +1115,9 @@ test("buildReviewImplementationSections produces valid payload and full mandator
   assert.match(sections.system, /stale revision/i);
   assert.match(sections.system, /outside approved scope|scope drift/i);
   assert.match(sections.system, /zero invented findings|zero findings/i);
-  assert.match(sections.system, /abbreviated SHAs/i);
+  assert.match(sections.system, /abbreviated SHAs.*independently/i);
+  assert.match(sections.system, /`matched`.*supplied commit IDs only/i);
+  assert.match(sections.system, /never infer a clean working tree/i);
   assert.match(sections.system, /ambiguous.*unverifiable.*`unverified`/i);
   assert.match(sections.system, /`blocking`/);
   assert.match(sections.system, /`major`/);

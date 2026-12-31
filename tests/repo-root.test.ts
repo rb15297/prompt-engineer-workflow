@@ -208,7 +208,7 @@ test("bundled review-implementation skill defines opt-in thin orchestration and 
   );
   assert.match(
     skill,
-    /Resolve abbreviated SHAs to full commit SHAs read-only where possible[\s\S]*ambiguous \(<7-character hex\) or unverifiable\/symbolic revision identity must remain `unverified`/i,
+    /Resolve abbreviated SHAs to full commit SHAs read-only where possible[\s\S]*all unresolved abbreviations.*must remain `unverified`/i,
   );
   assert.match(skill, /Never ask the MCP server to read artifact files from disk or execute git commands/i);
   assert.match(
@@ -226,7 +226,7 @@ test("bundled review-implementation skill defines opt-in thin orchestration and 
   assert.match(skill, /missing CSV escaping tests[\s\S]*flagged.*cannot be marked `met`/i);
   assert.match(
     skill,
-    /stale revision \(`tested_revision` != `current_revision`\) or an unverified dirty working tree \(`working_tree_dirty: true`\)/i,
+    /stale revision \(different full IDs of the same length after case normalization\) or an unverified dirty working tree \(`working_tree_dirty: true`\)/i,
   );
   assert.match(skill, /Changes outside approved scope must be reported as scope findings/i);
   assert.match(skill, /zero findings \(`None.`\).*`ready` without inventing defects/i);

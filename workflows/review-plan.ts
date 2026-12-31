@@ -362,12 +362,8 @@ function isEmptyOrNoneCell(value: string): boolean {
 }
 
 function isResolvedCellValue(value: string, allowBooleanYes: boolean): boolean {
-  const normalized = value
-    .trim()
-    .replace(/^[*_`]+|[*_`]+$/g, "")
-    .trim()
-    .toLowerCase();
-  if (/^(resolved|closed|decided|approved|done)(?:$|[\s:(\-–—.,;])/.test(normalized)) {
+  const normalized = normalizeHeader(value);
+  if (/^(resolved|closed|decided|approved|done)[*_`]*(?:$|[\s:(\-–—.,;])/.test(normalized)) {
     return true;
   }
   if (allowBooleanYes && (normalized === "yes" || normalized === "true")) {
@@ -398,38 +394,53 @@ function hasEnhancedProfileMetadata(lines: string[]): boolean {
   return lines.some((line) => pattern.test(line));
 }
 
+const ACCEPTANCE_HEADERS = [
+  "ID", "Original requirement", "Task", "Check", "Result", "Evidence",
+] as const;
+
+type AcceptanceRow = {
+  rowLabel: string;
+  rawResult: string;
+  rawEvidence: string;
+};
+
 export function inspectPlanStructure(plan: string): PlanStructureInspection {
+  return inspectReviewPlan(plan).structure;
+}
+
+/** Shared inspection for the two reviewers. Only structure belongs in the public plan result. */
+export function inspectReviewPlan(plan: string): {
+  structure: PlanStructureInspection;
+  acceptanceRows: AcceptanceRow[];
+  taskLines: string[];
+} {
   const lines = stripFencedCodeBlocks(plan);
 
   const sections: ParsedSection[] = [];
-  let activeSection: ParsedSection | null = null;
+  const active: ParsedSection[] = [];
 
   for (const line of lines) {
     const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
     if (headingMatch) {
       const level = headingMatch[1].length;
+      // A subsection never ends its parent, even if its title is also canonical.
+      while (active.length && active[active.length - 1].level >= level) active.pop();
+      for (const section of active) section.lines.push(line);
       const canonicalIndex = matchCanonicalSection(headingMatch[2]);
-      if (canonicalIndex >= 0) {
-        activeSection = {
+      if (canonicalIndex >= 0 && !active.some(s => s.canonicalIndex === canonicalIndex)) {
+        const section = {
           canonicalIndex,
           name: CANONICAL_SECTIONS[canonicalIndex].name,
           level,
           lines: [],
         };
-        sections.push(activeSection);
-        continue;
-      }
-      if (activeSection && level <= activeSection.level) {
-        activeSection = null;
-      } else if (activeSection) {
-        activeSection.lines.push(line);
+        sections.push(section);
+        active.push(section);
       }
       continue;
     }
 
-    if (activeSection) {
-      activeSection.lines.push(line);
-    }
+    for (const section of active) section.lines.push(line);
   }
 
   const sectionLinesByName = new Map<string, string[]>();
@@ -452,152 +463,130 @@ export function inspectPlanStructure(plan: string): PlanStructureInspection {
 
   const structuralChecks: StructuralCheck[] = [];
   const requirementIds: string[] = [];
-  let hasEnhancedAcceptanceTable = false;
-  let hasEnhancedBaselineTable = false;
+  const acceptanceRows: AcceptanceRow[] = [];
+  const researchLines = sectionLinesByName.get("Research context") ?? [];
+  const hasBaseline = extractMarkdownTables(researchLines).some(({ headers }) => {
+    const names = headers.map(normalizeHeader);
+    return ["revision", "command", "outcome"].every((name) => names.includes(name));
+  });
+  let isEnhanced = hasBaseline || hasEnhancedProfileMetadata(lines);
 
-  // 1. Acceptance criteria table inspection
-  const acceptanceLines = sectionLinesByName.get("Acceptance criteria");
-  if (acceptanceLines) {
-    const tables = extractMarkdownTables(acceptanceLines);
-    const seenIds = new Set<string>();
-    const duplicateIds: string[] = [];
-    const seenDuplicateIds = new Set<string>();
-    const incompleteRows: string[] = [];
+  const acceptanceLines = sectionLinesByName.get("Acceptance criteria") ?? [];
+  const seenIds = new Set<string>();
+  const duplicateIds: string[] = [];
+  const seenDuplicateIds = new Set<string>();
+  const acceptanceProblems: string[] = [];
 
-    for (const table of tables) {
-      const normalizedHeaders = table.headers.map(normalizeHeader);
-      const idIdx = normalizedHeaders.indexOf("id");
-      const reqIdx = normalizedHeaders.indexOf("original requirement");
-      const taskIdx = normalizedHeaders.indexOf("task");
-      const checkIdx = normalizedHeaders.indexOf("check");
-      const resultIdx = normalizedHeaders.indexOf("result");
-      const evidenceIdx = normalizedHeaders.indexOf("evidence");
+  for (const table of extractMarkdownTables(acceptanceLines)) {
+    const headers = table.headers.map(normalizeHeader);
+    const indices = ACCEPTANCE_HEADERS.map((name) => headers.indexOf(name.toLowerCase()));
+    const missing = ACCEPTANCE_HEADERS.filter((_, i) => indices[i] < 0);
+    // Recognize damaged requirement tables even beside a valid one. Nonstandard
+    // headings can trigger a warning, but never establish column meanings.
+    // Classify by headings, never by ID spelling. A command reference can
+    // legitimately share a requirement's ID without being an acceptance row.
+    const fullWidth = headers.length >= ACCEPTANCE_HEADERS.length;
+    const hasOutcome = headers.some(name => ["result", "outcome", "status"].includes(name));
+    const hasEvidence = headers.some(name => ["evidence", "proof"].includes(name));
+    const tracksRequirements = headers.some(name => /\brequirements?\b/.test(name)) ||
+      (headers.includes("id") && headers.includes("task")) ||
+      (fullWidth && (missing.length <= 3 || (hasOutcome && hasEvidence)));
+    if (missing.length > 2 && !tracksRequirements) continue;
+    if (missing.length === 0) isEnhanced = true;
+    const duplicates = ACCEPTANCE_HEADERS.filter(
+      (name, i) => headers.lastIndexOf(name.toLowerCase()) !== indices[i],
+    );
+    if (missing.length) {
+      acceptanceProblems.push(`missing column(s): ${missing.join(", ")}`);
+    }
+    if (duplicates.length) {
+      acceptanceProblems.push(`duplicate column(s): ${duplicates.join(", ")}`);
+    }
+    if (missing.length || duplicates.length) continue;
+    if (!table.rows.length) acceptanceProblems.push("table has no requirement rows");
 
-      if (
-        idIdx >= 0 &&
-        reqIdx >= 0 &&
-        taskIdx >= 0 &&
-        checkIdx >= 0 &&
-        resultIdx >= 0 &&
-        evidenceIdx >= 0
-      ) {
-        hasEnhancedAcceptanceTable = true;
+    const [idIdx, reqIdx, taskIdx, checkIdx, resultIdx, evidenceIdx] = indices;
+    table.rows.forEach((row, index) => {
+      const rawId = row[idIdx] ?? "";
+      const id = isBlankOrPlaceholder(rawId) ? "" : cleanRequirementId(rawId);
+      const rowLabel = `row ${index + 1}${id ? ` (${id})` : ""}`;
+      acceptanceRows.push({
+        rowLabel,
+        rawResult: row[resultIdx] ?? "",
+        rawEvidence: row[evidenceIdx] ?? "",
+      });
 
-        table.rows.forEach((row, index) => {
-          const rawId = row[idIdx] ?? "";
-          const rawReq = row[reqIdx] ?? "";
-          const rawTask = row[taskIdx] ?? "";
-          const rawCheck = row[checkIdx] ?? "";
-
-          const missingFields: string[] = [];
-          if (isBlankOrPlaceholder(rawId)) {
-            missingFields.push("ID");
-          } else {
-            const idValue = cleanRequirementId(rawId);
-            const idKey = idValue.toLowerCase();
-            if (seenIds.has(idKey)) {
-              if (!seenDuplicateIds.has(idKey)) {
-                seenDuplicateIds.add(idKey);
-                duplicateIds.push(idValue);
-              }
-            } else {
-              seenIds.add(idKey);
-              requirementIds.push(idValue);
-            }
-          }
-
-          if (isBlankOrPlaceholder(rawReq)) missingFields.push("Original requirement");
-          if (isBlankOrPlaceholder(rawTask)) missingFields.push("Task");
-          if (isBlankOrPlaceholder(rawCheck)) missingFields.push("Check");
-
-          if (missingFields.length > 0) {
-            const rowLabel = isBlankOrPlaceholder(rawId)
-              ? `row ${index + 1}`
-              : `row ${index + 1} (${cleanRequirementId(rawId)})`;
-            incompleteRows.push(`${rowLabel} missing ${missingFields.join(", ")}`);
-          }
-        });
+      const missingFields: string[] = [];
+      if (!id) {
+        missingFields.push("ID");
+      } else {
+        const key = id.toLowerCase();
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          requirementIds.push(id);
+        } else if (!seenDuplicateIds.has(key)) {
+          seenDuplicateIds.add(key);
+          duplicateIds.push(id);
+        }
       }
-    }
 
-    if (duplicateIds.length > 0) {
-      structuralChecks.push({
-        code: "duplicate_requirement_ids",
-        severity: "major",
-        planSection: "Acceptance criteria",
-        evidence: `Duplicate requirement ID(s) in Acceptance criteria table: ${duplicateIds.join(", ")}.`,
-        proposedCorrection:
-          "Assign a unique, stable ID to each row in the Acceptance criteria table.",
-      });
-    }
-
-    if (incompleteRows.length > 0) {
-      structuralChecks.push({
-        code: "incomplete_acceptance_rows",
-        severity: "major",
-        planSection: "Acceptance criteria",
-        evidence: `Incomplete Acceptance criteria row(s): ${incompleteRows.join("; ")}.`,
-        proposedCorrection:
-          'Populate concrete ID, Original requirement, Task, and Check values on every Acceptance criteria row (Result may remain "not run" and Evidence "—" before Phase 3).',
-      });
-    }
+      if (isBlankOrPlaceholder(row[reqIdx] ?? "")) missingFields.push("Original requirement");
+      if (isBlankOrPlaceholder(row[taskIdx] ?? "")) missingFields.push("Task");
+      if (isBlankOrPlaceholder(row[checkIdx] ?? "")) missingFields.push("Check");
+      if (missingFields.length > 0) {
+        acceptanceProblems.push(`${rowLabel} missing ${missingFields.join(", ")}`);
+      }
+    });
   }
 
-  // 2. Research context baseline table detection
-  const researchLines = sectionLinesByName.get("Research context");
-  if (researchLines) {
-    const tables = extractMarkdownTables(researchLines);
-    for (const table of tables) {
-      const normalizedHeaders = table.headers.map(normalizeHeader);
-      if (
-        normalizedHeaders.includes("revision") &&
-        normalizedHeaders.includes("command") &&
-        normalizedHeaders.includes("outcome")
-      ) {
-        hasEnhancedBaselineTable = true;
-        break;
-      }
-    }
+  if (duplicateIds.length > 0) {
+    structuralChecks.push({
+      code: "duplicate_requirement_ids",
+      severity: "major",
+      planSection: "Acceptance criteria",
+      evidence: `Duplicate requirement ID(s) in Acceptance criteria table: ${duplicateIds.join(", ")}.`,
+      proposedCorrection:
+        "Assign a unique, stable ID to each row in the Acceptance criteria table.",
+    });
   }
 
-  // 3. Open decisions inspection (tables and non-empty bullet items)
+  if (isEnhanced && acceptanceRows.length === 0 && !acceptanceProblems.length) {
+    acceptanceProblems.push("missing Enhanced Acceptance criteria table");
+  }
+  if (isEnhanced && acceptanceProblems.length > 0) {
+    structuralChecks.push({
+      code: "incomplete_acceptance_rows",
+      severity: "major",
+      planSection: "Acceptance criteria",
+      evidence: `Incomplete Acceptance criteria: ${acceptanceProblems.join("; ")}.`,
+      proposedCorrection:
+        `Include a nonempty table with each column exactly once (${ACCEPTANCE_HEADERS.join(", ")}). Populate ID, Original requirement, Task, and Check on every row (Result may remain "not run" and Evidence "—" before Phase 3).`,
+    });
+  }
+
+  // Open decisions inspection (tables and non-empty bullet items)
   const openDecisionLines = sectionLinesByName.get("Open decisions");
   if (openDecisionLines) {
     const unresolvedEvidence: string[] = [];
     const tables = extractMarkdownTables(openDecisionLines);
 
     for (const table of tables) {
-      const normalizedHeaders = table.headers.map(normalizeHeader);
-      const statusColumns = normalizedHeaders
-        .map((header, idx) => ({ header, idx }))
-        .filter(({ header }) =>
-          /\b(status|state|resolution|resolved)\b/i.test(header),
-        );
+      const columns = table.headers.map((header, idx) => ({ header: normalizeHeader(header), idx }));
+      const explicit = columns.filter(({ header }) => /\b(status|state)\b/.test(header));
+      const resolutions = columns.filter(({ header }) => /\b(resolution|resolved)\b/.test(header));
 
       for (const row of table.rows) {
         if (row.every(isEmptyOrNoneCell)) {
           continue;
         }
 
-        const isResolved =
-          statusColumns.length > 0
-            ? statusColumns.some(({ header, idx }) =>
+        const isResolved = explicit.length > 0
+          ? explicit.every(({ idx }) => isResolvedCellValue(row[idx] ?? "", false))
+          : resolutions.length > 0
+            ? resolutions.some(({ header, idx }) =>
                 isResolvedCellValue(row[idx] ?? "", header === "resolved"),
               )
-            : row.some((cell) => {
-                const normalized = cell
-                  .trim()
-                  .replace(/^[*_`]+|[*_`]+$/g, "")
-                  .trim()
-                  .toLowerCase();
-                return (
-                  normalized === "resolved" ||
-                  normalized === "closed" ||
-                  normalized === "decided" ||
-                  normalized === "approved" ||
-                  normalized === "done"
-                );
-              });
+            : row.some((cell) => /^(resolved|closed|decided|approved|done)$/.test(normalizeHeader(cell)));
 
         if (!isResolved) {
           unresolvedEvidence.push(`| ${row.join(" | ")} |`);
@@ -630,10 +619,10 @@ export function inspectPlanStructure(plan: string): PlanStructureInspection {
     }
   }
 
-  // 4. Tasks section checkbox inspection
-  const tasksLines = sectionLinesByName.get("Tasks");
-  if (tasksLines) {
-    const hasCheckbox = tasksLines.some((line) => /^\s*[-*]\s+\[[ xX]\]/.test(line));
+  // Tasks section checkbox inspection
+  const taskLines = sectionLinesByName.get("Tasks");
+  if (taskLines) {
+    const hasCheckbox = taskLines.some((line) => /^\s*[-*]\s+\[[ xX]\]/.test(line));
     if (!hasCheckbox) {
       structuralChecks.push({
         code: "missing_task_checkboxes",
@@ -647,12 +636,7 @@ export function inspectPlanStructure(plan: string): PlanStructureInspection {
     }
   }
 
-  // 5. Plan format classification & section completeness/order checks
-  const isEnhanced =
-    hasEnhancedAcceptanceTable ||
-    hasEnhancedBaselineTable ||
-    hasEnhancedProfileMetadata(lines);
-
+  // Plan format classification & section completeness/order checks
   const planFormat: PlanFormat = isEnhanced
     ? "enhanced"
     : seenCanonicalIndices.size >= 3
@@ -718,9 +702,9 @@ export function inspectPlanStructure(plan: string): PlanStructureInspection {
   });
 
   return {
-    planFormat,
-    requirementIds,
-    structuralChecks,
+    structure: { planFormat, requirementIds, structuralChecks },
+    acceptanceRows,
+    taskLines: taskLines ?? [],
   };
 }
 
