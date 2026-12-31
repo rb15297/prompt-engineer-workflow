@@ -33,6 +33,8 @@ If there is **no plan**, record `no plan`, the original request, clarifications,
 
 Use this format. Tie each command and result to the tested revision, including relevant uncommitted changes. Identify the user reply for each approved gate. List outstanding spec-compliance and code-quality reviews separately.
 
+In **Evidence and revision**, record the tested snapshot and a distinct `run` ID for each check, review, acceptance rerun and summary. List each prerequisite run ID once in `after`. Reference only earlier runs. Keep the same ID when reporting the same event again.
+
 ```markdown
 # RPBW Handoff — <feature>
 
@@ -45,7 +47,7 @@ Use this format. Tie each command and result to the tested revision, including r
 
 | Completed tasks | Pending checks and reviews | Evidence and revision | Blockers |
 | --- | --- | --- | --- |
-| <task IDs and checkbox state> | <remaining commands and reviews> | <command or review, result and revision> | <Open Decisions, failures and escalations or none> |
+| <task IDs and checkbox state> | <remaining commands and reviews> | <command or review, result, run ID, prerequisites and tested snapshot> | <Open Decisions, failures and escalations or none> |
 ```
 
 ## Incoming handoff

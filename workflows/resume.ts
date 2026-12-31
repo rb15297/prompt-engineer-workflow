@@ -154,7 +154,9 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
   });
 
   if (selected === "pending") return ready("choose_profile");
-  if (distinct(recorded) && distinct(current?.profile) && current?.profile !== recorded) return blocked("profile_conflict");
+  if (distinct(recorded) && observedProfile !== recorded && (observedProfile === "pending" || distinct(observedProfile))) {
+    return blocked("profile_conflict");
+  }
   if (selected === "unknown") return ready("choose_profile");
   if (checkpoint.clarification === "pending") return ready("clarify");
   if (checkpoint.clarification !== "clear") {
@@ -241,6 +243,17 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
     return blocked("task_conflict");
   }
 
+  // Only current passes count. Requiring earlier prerequisites rules out cycles.
+  const acceptedRuns = new Set<string>();
+  function recordRun(evidence: Proof | undefined, prerequisites?: (string | undefined)[]) {
+    if (!evidence?.run || acceptedRuns.has(evidence.run)) return false;
+    const after = evidence.after ?? [];
+    if (!unique(after) || !after.every(run => acceptedRuns.has(run))) return false;
+    if (prerequisites && !follows(evidence, prerequisites)) return false;
+    acceptedRuns.add(evidence.run);
+    return true;
+  }
+
   const qualityRuns: string[] = [];
   for (const [index, planned] of active.tasks.entries()) {
     const { id: taskId, checked } = planned;
@@ -278,14 +291,16 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
     for (const check of task.checks) {
       const state = check.run ? evidenceStatus(check, now, checked) : "missing";
       const checkRef = { taskId, checkId: check.id };
-      if (state !== "passed") return ready("verify", checkRef, state === "stale" ? "verification_stale" : "verification_missing");
+      if (state !== "passed" || !recordRun(check)) {
+        return ready("verify", checkRef, state === "missing" ? "verification_missing" : "verification_stale");
+      }
     }
     const spec = evidenceStatus(task.spec, now, checked);
-    if (spec !== "passed" || !follows(task.spec, task.checks.map(check => check.run))) {
+    if (spec !== "passed" || !recordRun(task.spec, task.checks.map(check => check.run))) {
       return ready("spec_review", ref, spec === "missing" ? undefined : "verification_stale");
     }
     const quality = evidenceStatus(task.quality, now, checked);
-    if (quality !== "passed" || !follows(task.quality, [task.spec?.run])) {
+    if (quality !== "passed" || !recordRun(task.quality, [task.spec?.run])) {
       return ready("quality_review", ref, quality === "missing" ? undefined : "verification_stale");
     }
     if (!checked) return ready("complete_task", ref);
@@ -303,7 +318,7 @@ export function reconcile({ language, checkpoint, current }: Input): Output {
     const state = evidenceStatus(evidence, now);
     if (state === "failed") return blocked("failed_evidence");
     const prerequisites = previous ? [previous] : qualityRuns;
-    if (state !== "passed" || !follows(evidence, prerequisites)) {
+    if (state !== "passed" || !recordRun(evidence, prerequisites)) {
       return ready(step, {}, state === "missing" ? undefined : "verification_stale");
     }
     previous = evidence?.run;

@@ -9,6 +9,9 @@ const digest = "c".repeat(64);
 const passed = { state: "passed", repo, run: "check-run" } as const;
 const specPass = { ...passed, run: "spec-run", after: ["check-run"] };
 const qualityPass = { ...passed, run: "quality-run", after: ["spec-run"] };
+const rerun = { ...passed, run: "acceptance-run", after: ["quality-run"] };
+const independent = { ...passed, run: "independent-run", after: ["acceptance-run"] };
+const summary = { ...passed, run: "summary-run", after: ["independent-run"] };
 const pending = { state: "pending" } as const;
 const verified = (ref: string) => ({ state: "verified", reply: " Go ", ref } as const);
 const pre = (): Input => ({
@@ -36,6 +39,11 @@ const execution = (): Input => {
 };
 const run = (input: unknown) => reconcile(resumeInput.parse(input));
 const action = (input: unknown) => run(input).nextAction;
+function assertStale(input: Input, expected: ReturnType<typeof action>) {
+  const result = run(input);
+  assert.deepEqual(result.nextAction, expected);
+  assert.deepEqual(result.discrepancies, ["verification_stale"]);
+}
 
 test("pre-plan pauses preserve each distinct gate", () => {
   const input = pre();
@@ -84,6 +92,15 @@ test("legacy and unresolved Auto checkpoints never run selection", () => {
   input.checkpoint.profile = "standard";
   input.checkpoint.clarification = "pending";
   assert.deepEqual(action(input), { kind: "clarify" });
+});
+
+test("an explicitly pending current profile conflicts with a resolved checkpoint", () => {
+  for (const profile of ["standard", "enhanced"] as const) {
+    const input = execution();
+    input.checkpoint.profile = profile;
+    input.current!.profile = "pending";
+    assert.deepEqual(action(input), { kind: "blocked", reason: "profile_conflict" });
+  }
 });
 
 test("approval only derives from independent, ordered replies", () => {
@@ -156,22 +173,95 @@ test("missing checks, spec review, and quality review resume in order despite a 
   assert.deepEqual(action(input), { kind: "blocked", reason: "task_conflict", taskId: "T1" });
 });
 
-test("final acceptance reruns and Enhanced independent review use current proof", () => {
+function finalExecution() {
   const input = execution();
   input.current!.tasks!.pop();
   input.current!.plan!.tasks!.pop();
+  return input;
+}
+
+test("final acceptance reruns and Enhanced independent review use current proof", () => {
+  const input = finalExecution();
   assert.deepEqual(action(input), { kind: "acceptance" });
-  input.current!.acceptance = { rerun: { ...passed, after: ["quality-run"] } };
+  input.current!.acceptance = { rerun };
   assert.deepEqual(action(input), { kind: "independent_review" });
-  input.checkpoint.profile = "standard";
+  input.current!.acceptance.independent = independent;
   assert.deepEqual(action(input), { kind: "summary" });
-  input.checkpoint.profile = "enhanced";
-  input.current!.acceptance.independent = specPass;
-  assert.deepEqual(action(input), { kind: "summary" });
-  input.current!.acceptance.summary = qualityPass;
+  input.current!.acceptance.summary = summary;
   assert.deepEqual(action(input), { kind: "complete" });
   input.current!.tasks![0].quality = { ...qualityPass, run: "new-quality" };
-  assert.deepEqual(action(input), { kind: "acceptance" });
+  assertStale(input, { kind: "acceptance" });
+});
+
+test("Standard summary follows acceptance directly", () => {
+  const input = finalExecution();
+  input.checkpoint.profile = "standard";
+  input.current!.acceptance = { rerun };
+  assert.deepEqual(action(input), { kind: "summary" });
+  input.current!.acceptance.summary = { ...summary, after: [rerun.run] };
+  assert.deepEqual(action(input), { kind: "complete" });
+});
+
+test("recycling the three task runs for final proof stops at acceptance", () => {
+  const input = finalExecution();
+  input.current!.acceptance = {
+    rerun: { ...passed, after: ["quality-run"] }, independent: specPass, summary: qualityPass,
+  };
+  assertStale(input, { kind: "acceptance" });
+});
+
+test("each nonadjacent reuse stops at the first affected review", () => {
+  const input = finalExecution();
+  const task = input.current!.tasks![0];
+  task.quality = { ...qualityPass, run: passed.run };
+  assertStale(input, { kind: "quality_review", taskId: "T1" });
+  task.quality = qualityPass;
+  input.current!.acceptance = { rerun, independent: { ...independent, run: specPass.run } };
+  assertStale(input, { kind: "independent_review" });
+  input.current!.acceptance = { rerun, independent, summary: { ...summary, run: rerun.run } };
+  assertStale(input, { kind: "summary" });
+});
+
+test("a later task cannot reuse an unchanged earlier check, and failed checks still block", () => {
+  const input = execution();
+  const [first, second] = input.current!.tasks!;
+  first.checks![0].repo = { ...repo, head: "b".repeat(40) };
+  first.checks![0].unchanged = true;
+  second.work = "implemented";
+  second.checks = [{ id: "build", ...passed }];
+  const ref = { taskId: "T2", checkId: "build" };
+  assertStale(input, { kind: "verify", ...ref });
+  second.checks[0].state = "failed";
+  assert.deepEqual(action(input), { kind: "blocked", reason: "failed_evidence", ...ref });
+  second.checks = [{ id: "build", ...passed, run: "build-run" }];
+  second.spec = { ...specPass, after: ["build-run"] };
+  assertStale(input, { kind: "spec_review", taskId: "T2" });
+  second.spec.run = "second-spec";
+  second.quality = { ...qualityPass, run: "second-quality", after: ["second-spec"] };
+  input.current!.plan!.tasks![1].checked = true;
+  input.current!.acceptance = {
+    rerun: { ...rerun, after: [qualityPass.run, "second-quality"] }, independent, summary,
+  };
+  assert.deepEqual(action(input), { kind: "complete" });
+  first.checks![0].after = ["build-run"];
+  assertStale(input, { kind: "verify", taskId: "T1", checkId: "test" });
+});
+
+test("checks reject reused IDs, repeated dependencies, future references and cycles", () => {
+  const input = execution();
+  const task = input.current!.tasks![0];
+  const verify = { kind: "verify", taskId: "T1", checkId: "build" } as const;
+  task.checks!.push({ id: "build", ...passed });
+  assertStale(input, verify);
+  task.checks![1].run = "build-run";
+  task.spec = { ...specPass, after: [passed.run, "build-run"] };
+  for (const after of [[passed.run, passed.run], ["future-run"], [qualityPass.run], ["build-run"]]) {
+    task.checks![1].after = after;
+    assertStale(input, verify);
+  }
+  task.checks![1].after = [];
+  task.spec.after = [passed.run, passed.run];
+  assertStale(input, { kind: "spec_review", taskId: "T1" });
 });
 
 test("closed, bounded schemas reject malformed authority or unrelated checkpoint content", () => {
