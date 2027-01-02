@@ -61,7 +61,7 @@ Direct callers use either `rpbw` or `rewrite_plan_build_workflow`. Call `listToo
 }
 ```
 
-The trial pack keeps Enhanced and adds the marker `Profile: enhanced. This pack is the Enhanced contract trial.` Ordinary Enhanced packs stay unmarked. Both keep Gates 0–2, clarification that grants no approval, and the independent final review. The trial plan gives each task an owner, writable paths, protected assertions and a scope-escalation stop. Plan and implementation reviews apply those extra checks only when the plan includes both the profile marker and the trial marker.
+The trial pack keeps Enhanced and adds the marker `Profile: enhanced. This pack is the Enhanced contract trial.` Ordinary Enhanced packs stay unmarked. Both keep Gates 0–2, clarification that grants no approval, and the independent final review. Before Gate 2, the trial saves and verifies two metadata lines above Goal, `Profile: enhanced` and `Enhanced contract trial`. Each task has one owner, writable paths, protected assertions and a scope-escalation stop. Before edits, including retries and resumed work, the client must stop if ownership is unclear or another writer is active on the task or its paths. These are client instructions. The server cannot lock files. When a review explicitly requests the trial, missing markers block acceptance.
 
 If `contract_mode` is absent from the schema or the call is rejected, explain the upgrade and let the user choose ordinary Enhanced. Confirm the advertised field before sending the flag. The planning baseline at `17f6136` rejects the extra field. Some older servers, including the pinned v1.3.0 build, can ignore an unknown key and return ordinary Enhanced. A successful unmarked pack is ordinary Enhanced. A corrected ordinary Enhanced call with `"profile": "enhanced"` and no `contract_mode` succeeds. Never silently downgrade an active trial. Do not send the flag with Standard, Auto or an omitted profile.
 
@@ -69,7 +69,7 @@ If `contract_mode` is absent from the schema or the call is rejected, explain th
 
 **Rollback** — Omit `contract_mode` and reload ordinary Enhanced. Merge a customized `rpbw-plus` skill with `git diff --no-index`, using the [skill-update path](#optional-cursor-skills).
 
-On the six comparison cases, the figures are normalized UTF-16 code units of the comparison packs. The ordinary Enhanced median is 11700.5 and the trial median is 10692.5, an 8.62% reduction. The six ordinary lengths are 11665, 11708, 11728, 11620, 11795 and 11693. The six trial lengths are 10657, 10700, 10720, 10612, 10787 and 10685. No trial case is longer than its ordinary baseline. See the [roadmap measured-limits table](docs/roadmap/v2.2-workflow-enhancements.md#measured-limits). Release of a shorter prompt requires a smaller median with no lost obligations. The earlier 40–60% reduction remains an experiment. Ordinary Enhanced stays the default regardless of that size result.
+Across six cases the median normalized prompt length fell from 11,700.5 to 10,873.5 UTF-16 code units (7.07%). All six trial prompts are shorter. See the [roadmap measured-limits table](docs/roadmap/v2.2-workflow-enhancements.md#measured-limits). Release of a shorter prompt requires a smaller median with no lost obligations. The earlier 40–60% reduction remains an experiment. Ordinary Enhanced stays the default regardless of that size result.
 
 ## Install and build
 

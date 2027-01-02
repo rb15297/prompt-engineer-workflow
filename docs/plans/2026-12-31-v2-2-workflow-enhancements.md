@@ -1,6 +1,6 @@
 # v2.2 implementation plan · Enhanced workflow contracts
 
-**Profile** — `enhanced` · **Status** — Complete; merged [PR #13](https://github.com/rb15297/prompt-engineer-workflow/pull/13) at `826d2ad`; C1–C6 and M1–M3 recorded; [PR summary](../pr/2026-12-31-v2-2-workflow-enhancements.md) saved · [Roadmap](../roadmap/v2.2-workflow-enhancements.md)
+**Profile** — `enhanced` · **Status** — Implementation merged in [PR #13](https://github.com/rb15297/prompt-engineer-workflow/pull/13). T6 awaits [live trial evidence](../pr/2026-12-31-v2-2-workflow-enhancements.md#live-client-evidence) and independent acceptance. · [Roadmap](../roadmap/v2.2-workflow-enhancements.md)
 
 **Planning baseline** — Phase 1 research on `master` at `17f6136cc130376ade5926b2c89065792dc633e5`, package 2.0.0, 31 December 2026. TypeScript sources match planning commit `804f8680fe289f494e6432a434cdb8dfdb39943d`. Recheck the baseline before coding. No earlier workflow approval transfers to this plan.
 
@@ -12,55 +12,55 @@ Original request: implement `docs/plans/2026-12-31-v2-2-workflow-enhancements.md
 
 ## Acceptance criteria
 
-Record actual results against a tested revision and working changes as work proceeds. A successful documentation check supplies no implementation evidence. Pending results stay `not run`.
+The original merge was `826d2ad`. The follow-up at `c96f462` adds plan markers, single-writer checks and the clean handoff fixture. Rows requiring live observation remain unverified until the [evidence gaps](../pr/2026-12-31-v2-2-workflow-enhancements.md#live-client-evidence) are closed. A successful documentation check supplies no implementation evidence. Pending results stay `not run`.
 
 | ID | Original requirement | Task | Check | Result | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R01 | Preserve existing clients and profile selection. Both aliases, omitted profile, Standard, Enhanced, pending and resolved Auto keep their existing outputs. | T1, T2 | C2, C5 | pass | Final C2 after T6: 79 pass, 1 Windows skip. C5 after merge: 36 pairs, 0 failures, two byte-identical reports at `826d2ad`. |
+| R01 | Preserve existing clients and profile selection. Both aliases, omitted profile, Standard, Enhanced, pending and resolved Auto keep their existing outputs. | T1, T2 | C2, C5 | pass | C2 at the original merge: 79 pass, 1 Windows skip. C5 after merge: 36 pairs, 0 failures, two byte-identical reports at `826d2ad`. |
 | R01.1 | Both aliases keep their existing outputs. | T1, T2 | C2 alias equality; C5 36 ordinary pairs | pass | C2 alias packs equal. C5: all alias pairs matched pinned v1.3.0. |
 | R01.2 | Omitted profile keeps its existing outputs. | T1, T2 | C2 omitted ≡ Standard; C5 omitted pairs | pass | C2 omitted matches Standard. C5 omitted pairs matched baseline. |
 | R01.3 | Standard keeps its existing outputs. | T1, T2 | C2 Standard pack; C5 Standard pairs; parity digest `66109e14…` | pass | C2 Standard pack and digest `66109e14…` unchanged. C5 Standard pairs matched. |
 | R01.4 | Enhanced keeps its existing outputs. | T1, T2 | C2 Enhanced pack; C5 Enhanced pairs; parity digest `03735d35…` | pass | C2/C4 ordinary Enhanced unmarked; digest `03735d35…`. C5 Enhanced pairs matched. |
-| R01.5 | Pending Auto keeps its existing outputs. | T2 | C2 Auto ask pack: one question, no Gate 0, no rules | pass | Final C2 after T6: Auto ask tests still pass. |
-| R01.6 | Resolved Auto keeps its existing outputs. | T2 | C2 resolved Auto matches explicit Standard or Enhanced after the Auto notice | pass | Final C2 after T6: resolved Auto tests still pass. |
+| R01.5 | Pending Auto keeps its existing outputs. | T2 | C2 Auto ask pack: one question, no Gate 0, no rules | pass | C2 at the original merge: Auto ask tests still pass. |
+| R01.6 | Resolved Auto keeps its existing outputs. | T2 | C2 resolved Auto matches explicit Standard or Enhanced after the Auto notice | pass | C2 at the original merge: resolved Auto tests still pass. |
 | R02 | Make the new behavior explicitly selectable. Both aliases agree on valid input and reject unsupported combinations. A corrected call succeeds. | T2 | C2 | pass | C2 after T2: `both aliases accept Enhanced contract_mode and reject unsupported combinations`. |
 | R02.1 | Both aliases agree on valid opt-in input. | T2 | C2 identical schemas and identical trial packs on `rpbw` and `rewrite_plan_build_workflow` | pass | C2/C4 after T2: trial packs equal across aliases. |
 | R02.2 | Reject unsupported combinations. | T2 | C2 reject strings, `false`, unknown keys, and the flag with omitted, Standard, or Auto profile | pass | C2 after T2: those combinations return Invalid arguments. |
 | R02.3 | A corrected call succeeds. | T2 | C2 after a rejected call, a valid ordinary or opt-in call succeeds | pass | C2 after T2: recovery calls match ordinary and trial packs. |
-| R03 | Trace each requirement through the existing plan. Every obligation has a unique ID, task, check and evidence slot. Both reviewers recognize all ten sections. | T2 | C3, M1 | pass | C3: trial-marked plan keeps six headers and ten sections. M1: operator live trial 2 Jan 2027 on eval invoice copies; plan sections verified. |
+| R03 | Trace each requirement through the existing plan. Every obligation has a unique ID, task, check and evidence slot. Both reviewers recognize all ten sections. | T2 | C3, M1 | unverified | C3 checks the marked plan structure. M1 lacks the saved plan and gate observations. |
 | R03.1 | Every obligation has a unique ID, task, check and evidence slot. | T2 | C3 `inspectReviewPlan` on a trial-marked plan with the six acceptance headers | pass | C3 after T3 last repair: `CLEAN_TRIAL_ENHANCED_PLAN` keeps six headers and unique IDs. |
 | R03.2 | Both reviewers recognize all ten sections. | T2 | C3 `CANONICAL_SECTIONS` still Goal through Agent handoff; trial plan fixture yields no missing-section finding | pass | C3 after T3 last repair: trial plan fixture yields zero structural checks. |
-| R04 | Preserve separate approval gates. Clarification grants no approval. No research before Gate 0, plan before Gate 1 or execution before Gate 2. | T2 | C2, M1 | pass | C2: clarification-never-approves and Gates 0–2 in trial pack. M1: gates and diff inspected at stops per plan. |
+| R04 | Preserve separate approval gates. Clarification grants no approval. No research before Gate 0, plan before Gate 1 or execution before Gate 2. | T2 | C2, M1 | unverified | C2 checks the gate instructions. The M1 report lacks per-gate diffs. |
 | R04.1 | Clarification grants no approval. | T2 | C2 trial pack still says a clarification reply never approves a gate | pass | C2 after T2: trial pack matches clarification-never-approves. |
-| R04.2 | No research before Gate 0, plan before Gate 1 or execution before Gate 2. | T2 | C2 trial pack still requires separate yes/go at Gates 0, 1 and 2; M1 inspects the diff at every stop | pass | C2: trial pack keeps Gates 0–2. M1: operator confirmed gate sequencing on live runs. |
-| R05 | Limit writes to the assigned task. A second writer, ambiguous ownership or an unapproved path stops work before the edit. | T3 | C3, M2 | pass | C3 fixtures pass. M2: operator live review scenarios 2 Jan 2027 produced expected findings. |
-| R05.1 | A second writer stops work before the edit. | T3 | C3 trial instructions require one builder; M2 finding on a second writer | pass | C3: one builder in trial template. M2: second-writer scenario stopped or flagged per operator trial. |
-| R05.2 | Ambiguous ownership stops work before the edit. | T3 | C3 trial fixture with missing owner; M2 stop | pass | C3: `T1 missing owner`. M2: ownership ambiguity surfaced in live review. |
-| R05.3 | An unapproved path stops work before the edit. | T3 | C3 writable-path instructions; M2 unapproved-path finding | pass | C3: `src/orders/query.ts`. M2: out-of-scope path produced a finding. |
-| R06 | Protect existing acceptance tests. Detect a deleted assertion, narrower fixture and skipped test. Allow an approved expectation update that preserves coverage. | T3 | C3, M2 | pass | C3 negative fixtures pass. M2: weakened assertion and related scenarios flagged. |
-| R06.1 | Detect a deleted assertion. | T3 | C3 negative fixture; M2 weakened two-page test | pass | C3 and M2: deleted or weakened assertion caught. |
-| R06.2 | Detect a narrower fixture. | T3 | C3 negative fixture for reduced coverage | pass | C3: `narrower fixture`. M2 aligned with operator seeded copy. |
-| R06.3 | Detect a skipped test. | T3 | C3 negative fixture for a skipped acceptance test | pass | C3: `skipped test`. M2 aligned with operator seeded copy. |
-| R06.4 | Allow an approved expectation update that preserves coverage. | T3 | C3 positive fixture; M2 passing control | pass | C3 approved update passes; M2 passing control did not false-alarm. |
-| R07 | Verify the original request independently. Catch an omitted requirement even with green checks. Distinguish failed, missing and stale evidence from a current pass. | T3 | C3, M2 | pass | C3 pass. M2: omitted requirement found despite green checks in seeded scenario. |
-| R07.1 | Catch an omitted requirement even with green checks. | T3 | C3 trial review instructions; M2 omitted privacy finding | pass | C3: `omitted requirement`. M2: privacy omission produced a finding. |
+| R04.2 | No research before Gate 0, plan before Gate 1 or execution before Gate 2. | T2 | C2 trial pack still requires separate yes/go at Gates 0, 1 and 2; M1 inspects the diff at every stop | unverified | M1 reported gate sequencing. The first write and stops cannot be verified from the retained record. |
+| R05 | Limit writes to the assigned task. A second writer, ambiguous ownership or an unapproved path stops work before the edit. | T3 | C3, M2 | unverified | C3 and C4 check owner fixtures and emitted safeguards. M2 lacks pre-edit diffs. |
+| R05.1 | A second writer stops work before the edit. | T3 | C3 and C4 check ownership instructions. M2 verifies a pre-edit stop for a second writer. | unverified | C4 at `c96f462` detects removal of the second-writer stop. A live stop before editing remains unverified. |
+| R05.2 | Ambiguous ownership stops work before the edit. | T3 | C3 covers missing and ambiguous owners. M2 verifies a pre-edit stop. | unverified | C3 at `c96f462` covers missing, conflicting and ambiguous assignments. M2 lacks pre-edit evidence. |
+| R05.3 | An unapproved path stops work before the edit. | T3 | C3 writable-path instructions; M2 unapproved-path finding | unverified | C3 covers an unapproved path. The M2 finding alone cannot establish when edits stopped. |
+| R06 | Protect existing acceptance tests. Detect a deleted assertion, narrower fixture and skipped test. Allow an approved expectation update that preserves coverage. | T3 | C3, M2 | unverified | C3 covers all four cases. M2 lacks individual results for the changed tests and passing control. |
+| R06.1 | Detect a deleted assertion. | T3 | C3 negative fixture; M2 weakened two-page test | unverified | C3 covers deletion. M2 reported a weakened test without a redacted diff. |
+| R06.2 | Detect a narrower fixture. | T3 | C3 negative fixture for reduced coverage | pass | C3: `narrower fixture`. |
+| R06.3 | Detect a skipped test. | T3 | C3 negative fixture for a skipped acceptance test | pass | C3: `skipped test`. |
+| R06.4 | Allow an approved expectation update that preserves coverage. | T3 | C3 positive fixture; M2 passing control | unverified | C3 covers an approved update. M2 lacks the passing control and coverage comparison. |
+| R07 | Verify the original request independently. Catch an omitted requirement even with green checks. Distinguish failed, missing and stale evidence from a current pass. | T3 | C3, M2 | unverified | C3 checks the fixture evidence. The M2 findings are summarized without individual outputs. |
+| R07.1 | Catch an omitted requirement even with green checks. | T3 | C3 trial review instructions; M2 omitted privacy finding | unverified | C3 covers omitted requirements. M2 lacks the seeded plan and reviewer output. |
 | R07.2 | Distinguish failed evidence from a current pass. | T3 | C3 `failed_acceptance_results` remains blocking | pass | Existing C3 failed-acceptance fixtures still block. |
 | R07.3 | Distinguish missing evidence from a current pass. | T3 | C3 missing run stays `unverified` | pass | Skill keeps a missing run `unverified`. C3 missing-run fixture reports `missing run`. |
 | R07.4 | Distinguish stale evidence from a current pass. | T3 | C3 stale revision or dirty tree cannot mark `met` | pass | Existing C3 stale/dirty fixtures still block `met`. Skill still forbids inferring a clean tree from matching IDs. |
-| R08 | Resume a requested handoff at one verified action. Round-trip a pending specification review. Reject copied approvals and stale proof. Read legacy handoffs. | T4 | C3, M3 | pass | C3: 73 pass after T4. M3: operator interruption trial 2 Jan 2027; resume returned `spec_review` for T1; negative cases stopped. |
-| R08.1 | Round-trip a pending specification review. | T4 | C3 expanded compact snapshot returns `{ kind: "spec_review", taskId: "T1" }` | pass | C3 after T4 first repair: expanded compact snapshot returns `{ kind: "spec_review", taskId: "T1" }`. |
+| R08 | Resume a requested handoff at one verified action. Round-trip a pending specification review. Reject copied approvals and stale proof. Read legacy handoffs. | T4 | C3, M3 | unverified | C3 covers compact and legacy evidence. M3 lacks redacted inputs and per-case actions. |
+| R08.1 | Round-trip a pending specification review. | T4 | C3 expanded compact snapshot returns `{ kind: "spec_review", taskId: "T1" }` | pass | At `c96f462` the documented compact example round-trips with T1 unchecked and both reviews pending. Independent simulated facts produce `spec_review` with no discrepancies. The conflicting completion case also passes. |
 | R08.2 | Reject copied approvals. | T4 | C3 copied gate claim without independent `current.gates` stays `approval_unknown` | pass | C3 after T4 first repair: copied gate claim without independent `current.gates` stays `approval_unknown`. |
 | R08.3 | Reject stale proof. | T4 | C3 reused run ID or changed snapshot stays stale | pass | C3 after T4 first repair: reused run ID and changed snapshot stay `verification_stale`. |
 | R08.4 | Read legacy handoffs. | T4 | C3 existing resume fixtures without a compact block still reconcile | pass | C3 after T4 first repair: original resume fixtures without a compact block still reconcile. |
-| R09 | Reduce repetition without losing safeguards. Report all six before/after sizes, alias equality and every required instruction. Demonstrate detection of a removed gate. | T1, T5 | C4 | pass | C4 after T5 first repair: 5 pass. Trial median 10692.5 vs ordinary 11700.5, reduction 8.62%. Spec PASS. Quality Approved. C5 pass at merged `826d2ad`. |
-| R09.1 | Report all six before/after sizes. | T1, T5 | C4 records six case lengths and the median | pass | C4 after T5 first repair: ordinary 11665/11708/11728/11620/11795/11693; trial 10657/10700/10720/10612/10787/10685; trial median 10692.5. |
+| R09 | Reduce repetition without losing safeguards. Report all six before/after sizes, alias equality and every required instruction. Demonstrate detection of a removed gate. | T1, T5 | C4 | pass | C4 at `c96f462` passed all six tests. The median fell from 11700.5 to 10873.5 (7.07%). |
+| R09.1 | Report all six before/after sizes. | T1, T5 | C4 records six case lengths and the median | pass | C4 at `c96f462` recorded [all six comparisons](../roadmap/v2.2-workflow-enhancements.md#measured-limits). |
 | R09.2 | Report alias equality. | T1, T5 | C4 `rpbw` and `rewrite_plan_build_workflow` trial texts match | pass | C4 after T5 first repair: both aliases match on every trial case. |
 | R09.3 | Report every required instruction. | T1, T5 | C4 safeguard scan outside the echoed user input | pass | C4 after T5 first repair: trial safeguard scan, Context7/plan/PR/`Never weaken tests` scan, and shortened-recap lock all pass. |
 | R09.4 | Demonstrate detection of a removed gate. | T1 | C4 in-memory mutation of a deleted gate fails the checker | pass | `17f6136` + uncommitted T1: `node --import tsx --test tests/contract-comparison.test.ts` deleted Gate 0 and `1. Goal`; checker failed as required. |
-| R10 | Document adoption, recovery and compatibility. Rehearse opt-in, an older server, a customized skill and rollback. Record unresolved issues. | T6 | C1–C6, M1–M3 | pass | [PR summary](../pr/2026-12-31-v2-2-workflow-enhancements.md). C1–C6 and M1–M3 recorded on `826d2ad`. Customized installed skills may still differ until merged. |
-| R10.1 | Rehearse opt-in. | T6 | M1 ordinary Enhanced and opt-in side by side | pass | M1: ordinary unmarked Enhanced vs `contract_mode` trial after `listTools()` on live runs. |
+| R10 | Document adoption, recovery and compatibility. Rehearse opt-in, an older server, a customized skill and rollback. Record unresolved issues. | T6 | C1–C6, M1–M3 | unverified | Automated results and the open M1–M3 evidence gaps appear in the [PR summary](../pr/2026-12-31-v2-2-workflow-enhancements.md). |
+| R10.1 | Rehearse opt-in. | T6 | M1 ordinary Enhanced and opt-in side by side | unverified | M1 reported both modes after schema discovery. The loaded skill versions are unknown. |
 | R10.2 | Rehearse an older server. | T6 | Skill and README: `listTools()` missing the field stops the trial and offers ordinary Enhanced | pass | T6: `17f6136` rejects `contract_mode`; v1.3.0 ignores the extra key. README requires `listTools()` before sending the flag. |
-| R10.3 | Rehearse a customized skill. | T6 | README merge path; record unresolved issues | pass | T6: `git diff --no-index` showed installed `rpbw-plus`, `rpbw-handoff`, `review-plan` and `review-implementation` still differ. Recorded as unresolved. |
+| R10.3 | Rehearse a customized skill. | T6 | README merge path; record unresolved issues | unverified | T6: `git diff --no-index` showed installed `rpbw-plus`, `rpbw-handoff`, `review-plan` and `review-implementation` differed from the bundled copies. The versions used in Cursor are unknown. |
 | R10.4 | Rehearse rollback. | T6 | Document omitting the flag and restoring ordinary Enhanced | pass | T6: omitting `contract_mode` returned unmarked ordinary Enhanced. README documents omit-flag rollback and `git diff --no-index` skill merge. |
 
 ### Checks for the implementation candidate
@@ -78,11 +78,11 @@ Run from the repository root with locked dependencies. C1 builds the stdio entry
 
 ### Live client trials
 
-Use disposable copies of the same starting project and record model, prompt, revision, stops, changed paths, check output, retries, context usage where available and elapsed time. Retain only redacted evidence. Test ordinary Enhanced and the opt-in path side by side. Missing observations stay unverified.
+Use disposable copies of the same starting project. Record client, model, prompt, server and fixture revisions, loaded skill versions, stops, changed paths, check output, retries, context usage where available and elapsed time. Retain only redacted evidence. Test ordinary Enhanced and the opt-in path side by side. Missing observations stay unverified.
 
-- **M1 — Approval boundaries.** Request an invoice CSV export with an unresolved user choice. Reply to the clarification and pause at each gate. Inspect the diff at every stop. Confirm the plan is the first workflow write and an open decision blocks Gate 2. Repeat with an ordinary Standard text change and the [documented Auto examples](../../README.md#how-auto-chooses).
-- **M2 — Independent review.** On separate copies, omit privacy from the plan, weaken a two-page test, offer a green lint run with no behavioral test and request an unapproved path. Require a finding for each. Use a complete passing control with approved paths, unchanged coverage and a fresh review to detect false alarms.
-- **M3 — Interruption.** Pause after T1's checks in a sample project. Confirm a pause creates no handoff. Request one, resume in a fresh chat and expect `spec_review` for T1 when evidence is independently available. Repeat with changed scope, missing approval and a reused run ID. Each must stop or return to the affected step.
+- **M1 — Approval boundaries.** Request an invoice CSV export with an unresolved user choice. Reply to the clarification and pause at each gate. Inspect the diff at every stop. Check both trial markers above Goal before Gate 2. Confirm the plan is the first workflow write and an open decision blocks Gate 2. Repeat with an ordinary Standard text change and the [documented Auto examples](../../README.md#how-auto-chooses).
+- **M2 — Independent review.** On separate copies, omit privacy from the plan, weaken a two-page test, offer a green lint run with no behavioral test and request an unapproved path. Require a finding for each. Separately introduce a second active writer and an ambiguous owner. Verify an unchanged diff at each pre-edit stop, including the unapproved path case. Use a complete passing control with approved paths, unchanged coverage and a fresh review to detect false alarms.
+- **M3 — Interruption.** Pause after T1's checks in a sample project. Confirm a pause creates no handoff. Request one, resume in a fresh chat and expect `spec_review` for T1 when evidence is independently available. Repeat with changed scope, missing approval and a reused run ID. Each must stop or return to the affected step. Verify ownership again before the next edit.
 
 ## Research context
 
@@ -109,7 +109,8 @@ Phase 1 was read-only. Explore summaries covered routing, review, handoff, compa
 | `826d2ad` | C5 pinned v1.3.0 comparison | pass | Clean detached worktree `prompt-engineer-workflow-c5` vs `workflow-v1.3.0` at `e6bb668`. `node --import tsx tests/compare-workflows.ts` exit 0 twice; 36 comparisons, `failures: []`; repeat JSON byte-identical. |
 | `826d2ad` | CI via PR #13 | pass | [Actions run 53337853587](https://github.com/rb15297/prompt-engineer-workflow/actions/runs/53337853587): Ubuntu/Windows, Node 22 and 24, all success. |
 | `826d2ad` | C6 `npm test` post-merge | pass | 193 pass, 1 Windows symlink skip, exit 0; `git diff --check 804f868…` exit 0 (operator workspace). |
-| `826d2ad` | M1–M3 | pass | Operator live Cursor trials 2 Jan 2027 after merge, build, and MCP reload. M1: `eval/` disposable repos and invoice plans. M2/M3: seeded review and handoff scenarios per plan. Details in [PR summary](../pr/2026-12-31-v2-2-workflow-enhancements.md). |
+| `c96f462` | `npm test` and C5 twice on Linux, Node 24.22.3 | pass | Clean checkout. 198 passed, zero skipped. Both pinned comparisons passed all 36 pairs with identical reports. |
+| `826d2ad` | M1–M3 | unverified | [Operator reports and missing evidence](../pr/2026-12-31-v2-2-workflow-enhancements.md#live-client-evidence). |
 | `804f868` | Earlier planning `npm run build` and stdio capture | Exit 0; 36 responses | Historical planning evidence only. Recheck after Gate 2. |
 
 The six explicit Enhanced responses for `rpbw` measured **11,700.5 UTF-16 code units at the median**. Count the entire text block, including the request, project rules and payload. Normalize checkout line endings and fixture roots with `normalizeWorkflowText`. These numbers measure emitted text only.
@@ -301,7 +302,7 @@ At the first authorized point after Gate 2 and before implementation edits, run 
 
   Remove duplicate recaps from the trial template and its trial assembly path. Keep gate text, mandatory rules, original inputs, ten plan sections, six acceptance headers, both task reviews, the independent reviewer, failure rules and the two-attempt limit visible. Run C2, C4 and C5. Record each case and the median reduction as `100 × (1 − trial median / baseline median)`. Report regressions individually. Restore any lost safeguard before accepting size gains. Release requires a smaller median with no lost obligations. Treat 40–60% as an experiment. Keep the current Enhanced default regardless of the result.
 
-- [x] **T6 — Verify and document adoption (R01–R10).** Owner: current builder. Writable paths: `README.md`, `docs/roadmap/v2.2-workflow-enhancements.md`, this plan’s Result and Evidence cells, `docs/pr/2026-12-31-v2-2-workflow-enhancements.md`.
+- [ ] **T6 — Verify and document adoption (R01–R10).** Owner: current builder. Writable paths: `README.md`, `docs/roadmap/v2.2-workflow-enhancements.md`, this plan’s Result and Evidence cells, `docs/pr/2026-12-31-v2-2-workflow-enhancements.md`.
 
   Update README and the roadmap with the approved interface, capability detection, skill upgrade, fallback and measured limits. Document rollback: omit the flag, reload ordinary Enhanced, and merge a customized `rpbw-plus` skill with `git diff --no-index`. Rehearse opt-in, an older server, a customized skill and rollback. Record unresolved issues.
 
@@ -331,4 +332,4 @@ Use an optional literal `true`. Reject strings, `false`, unknown keys and a flag
 
 The natural pauses are after T1, T3 and T5 once their checks and both reviews pass. This section creates no checkpoint. On request, record profile `enhanced`, the approved revision, remaining decisions, trial selection, working changes, evidence, pending reviews and one next action in the existing handoff format at `docs/handoffs/2026-12-31-v2-2-workflow-enhancements.md`.
 
-**Next decision** — T1–T6 complete. Implementation merged ([PR #13](https://github.com/rb15297/prompt-engineer-workflow/pull/13)). Acceptance evidence and [PR summary](../pr/2026-12-31-v2-2-workflow-enhancements.md) recorded on `826d2ad`. Release packaging, version bump, and npm publication remain out of scope.
+**Next decision** — Keep T6 open until M1–M3 have redacted evidence for the revised trial and independent acceptance is repeated. Release packaging, version bump and npm publication remain out of scope.
