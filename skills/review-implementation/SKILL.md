@@ -51,8 +51,10 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
 
    Explicitly distinguish missing proof (`unverified`) from a demonstrated failure (`unmet`). Never upgrade a missing, skipped, unrun, or stale check to `met` or pass.
 
+   If the request explicitly identifies a trial and the approved plan lacks either marker, report a blocking finding. Check plan metadata, ignoring quoted examples and task prose.
    Apply these checks only when the optional plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`. Ordinary Enhanced plans keep the existing review contract.
    For a marked trial plan:
+   - Flag ambiguous ownership or a second active writer on the same task or paths. Distinguish sequential work and the parent's workflow document updates from concurrent implementation edits.
    - Compare changed paths and tests with the approved writable paths and protected assertions.
    - A change outside those writable paths is a scope finding.
    - A deleted assertion, narrower fixture or skipped test is a finding. A skipped test stays `unverified` and is also a finding.

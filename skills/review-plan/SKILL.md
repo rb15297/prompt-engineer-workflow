@@ -39,11 +39,13 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
 
    Treat the original request and approved clarifications as authoritative even when the plan defines its own acceptance criteria. Reuse Enhanced requirement IDs (`R01`, etc.) when present, while still flagging requirements omitted from the plan.
 
+   If the request explicitly identifies a trial and the saved plan lacks either marker, report a blocking finding before Gate 2. Check plan metadata, ignoring quoted examples and task prose.
    Apply these checks only when the plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`. Ordinary Enhanced plans keep the existing required fields and must not be failed for missing owners, writable paths or protected assertions.
    For a marked trial plan, check unique IDs, owners, writable paths and protected assertions:
    - Acceptance criteria IDs and task IDs must be unique.
    - Read Tasks from a numbered heading even when it includes a trailing description such as `9. Tasks — checkbox tasks with exact paths, snippets, and tests`.
    - Every Tasks checkbox must name an owner (`Owner:`), list `Writable paths:` and name `Protected assertions:`.
+   - Require exactly one owner per task. Ambiguous ownership (such as `Owner: Alice or Bob`) or a second active writer on the task or its paths blocks execution. Stop before editing and escalate to the user. Sequential reuse of a path is allowed.
    - Every task must include a scope-escalation stop such as `Stop if` or `Escalate if`.
    - A missing owner, missing writable paths, missing protected assertions, missing stop, or duplicate ID is a finding.
 
