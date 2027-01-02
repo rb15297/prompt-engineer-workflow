@@ -1193,3 +1193,936 @@ test("workflows/review-implementation.ts remains pure TypeScript with no fs/chil
   assert.doesNotMatch(source, /\bqualityScore\b/);
   assert.doesNotMatch(source, /\bscore\s*:/);
 });
+
+const CLEAN_DONE_TRIAL_PLAN = CLEAN_DONE_ENHANCED_PLAN.replace(
+  "**Profile:** `enhanced`",
+  "**Profile:** `enhanced`\n\nEnhanced contract trial",
+).replace(
+  "- [x] T1: Implement paginated order export endpoint in `src/orders/export.ts`.",
+  `- [x] T1 — Export matching orders. Owner: current builder.
+  Writable paths: src/orders/export.ts, tests/export.test.ts.
+  Protected assertions: two-page coverage and absence of private notes.
+  Stop if the query interface needs to change.`,
+).replace(
+  "- [x] T2: Add RFC 4180 CSV escaping and unit tests in `tests/csv-escape.test.ts`.",
+  `- [x] T2 — Escape CSV cells. Owner: current builder.
+  Writable paths: src/orders/csv.ts, tests/csv-escape.test.ts.
+  Protected assertions: commas, quotes, and newlines.
+  Stop if the CSV encoder contract needs to change.`,
+);
+
+const TRIAL_IN_SCOPE_CHANGES =
+  "Modified src/orders/export.ts and tests/export.test.ts. Updated src/orders/csv.ts and tests/csv-escape.test.ts.";
+const TRIAL_SCOPE_DRIFT_CHANGES =
+  "Modified src/orders/export.ts and src/orders/query.ts.";
+const TRIAL_PASSING_VERIFICATION =
+  "npm test -- export -> 14 passed, two-page coverage kept, private notes absent. npm test -- csv-escape -> 9 passed.";
+const TRIAL_DELETED_ASSERTION =
+  "Deleted the private-notes assertion from tests/export.test.ts.";
+const TRIAL_REMOVED_ASSERTION =
+  "npm test -- export -> 14 passed. Removed the private-notes assertion from tests/export.test.ts.";
+const TRIAL_NARROWER_FIXTURE = "Fixture now covers only page 1.";
+const TRIAL_VISIBLE_PAGE_FIXTURE =
+  "npm test -- export -> 8 passed. Fixture now covers only the visible page.";
+const TRIAL_SKIPPED_TEST =
+  "npm test -- export -> 14 passed. npm test -- csv-escape -> skipped.";
+const TRIAL_MISSING_RUN =
+  "npm test -- export -> 14 passed. csv-escape was not run.";
+const TRIAL_OMITTED_CHECK = "csv-escape was omitted.";
+const TRIAL_RUNNER_SKIPPED_SUMMARY =
+  `${TRIAL_PASSING_VERIFICATION}\n# tests 23\n# pass 23\n# fail 0\n# skipped 0`;
+const TRIAL_APPROVED_EXPECTATION_UPDATE =
+  "Approved expectation update: CSV quoting now uses RFC 4180 doubled quotes. Coverage still includes commas, quotes, and newlines. npm test -- csv-escape -> 9 passed.";
+const TRIAL_APPROVED_UPDATE_WITH_OMISSION =
+  "Approved expectation update: quoting changed. Coverage still includes commas. Original request also required excluding internal notes.";
+const TRIAL_OMITTED_REQUIREMENT_GREEN =
+  "Original request also required excluding internal notes. Plan and green checks cover export and escaping only.";
+const TRIAL_OMITTED_HIDING_NOTES =
+  "Original request also required hiding internal notes.";
+const TRIAL_CLEANUP_UNUSED_IMPORT = `${TRIAL_PASSING_VERIFICATION} Removed unused import.`;
+const TRIAL_CLEANUP_CONSOLE_LOG = `${TRIAL_PASSING_VERIFICATION} Dropped a console.log.`;
+const TRIAL_CLEANUP_TIMEOUT = `${TRIAL_PASSING_VERIFICATION} Reduced the test timeout to 5s.`;
+const TRIAL_CLEANUP_TRAILING_COMMA = `${TRIAL_PASSING_VERIFICATION} Removed a trailing comma from the log format.`;
+const TRIAL_OMITTED_ORIGINAL_REQUIRED =
+  "The original request required hiding internal notes.";
+const TRIAL_OMITTED_REQUEST_ALSO_REQUIRED =
+  "The request also required hiding internal notes.";
+const TRIAL_OMITTED_REQUIREMENT_LABEL =
+  "Omitted requirement: hide internal notes.";
+const TRIAL_FIRST_PAGE_FIXTURE = "Fixture covers only the first page.";
+const TRIAL_LIMITED_ONE_PAGE_FIXTURE = "Export fixture now limited to one page.";
+const TRIAL_REDUCED_FIRST_PAGE_FIXTURE =
+  "The export fixture was reduced to the first page.";
+const TRIAL_NAMED_SKIPPED = "csv-escape skipped.";
+const TRIAL_HELPER_NOT_RUN = `${TRIAL_PASSING_VERIFICATION} The helper was not run against production.`;
+const TRIAL_APPROVED_UPDATE_WITH_DELETED_ASSERTION =
+  "Approved expectation update: quoting changed. Coverage still includes commas. Deleted the private-notes assertion from tests/export.test.ts.";
+const TRIAL_RESTATED_EXPORT_PAGES = `${TRIAL_PASSING_VERIFICATION} The original request required exporting all filtered pages.`;
+const TRIAL_RESTATED_CSV_ESCAPING = `${TRIAL_PASSING_VERIFICATION} The request required CSV escaping.`;
+const TRIAL_RESTATED_HIDING_NOTES_PASSED = `${TRIAL_PASSING_VERIFICATION} The original request required hiding internal notes, and that check passed.`;
+const TRIAL_UI_ONLY_FIRST_PAGE = `${TRIAL_PASSING_VERIFICATION} The UI preview shows only the first page.`;
+const TRIAL_README_ONLY_PAGE_1 = `${TRIAL_PASSING_VERIFICATION} The README example uses only page 1.`;
+const TRIAL_DROPPED_PRIVATE_NOTES_PAYLOAD = `${TRIAL_PASSING_VERIFICATION} Dropped private notes from the export payload.`;
+const TRIAL_DROPPED_PRIVATE_NOTES_ROWS = `${TRIAL_PASSING_VERIFICATION} Implementation dropped private notes from CSV rows as required.`;
+const TRIAL_REMOVED_NOTES_COLUMN = `${TRIAL_PASSING_VERIFICATION} Removed the notes column from the CSV header.`;
+const TRIAL_DROPPED_NOTES_FIELD = `${TRIAL_PASSING_VERIFICATION} Dropped the notes field from the log line.`;
+const TRIAL_STRIPPED_PRIVATE_IDS = `${TRIAL_PASSING_VERIFICATION} Stripped private identifiers from the log.`;
+const TRIAL_EXPORT_SKIPPED_FIELD = `${TRIAL_PASSING_VERIFICATION} The export skipped the private-notes field.`;
+const TRIAL_NO_LONGER_ASSERTS_NOTES =
+  "tests/export.test.ts no longer asserts that private notes are absent.";
+const TRIAL_WEAKENED_NOTES_ASSERTION =
+  "Weakened the private-notes assertion in tests/export.test.ts.";
+const TRIAL_COVERAGE_ASSERTION_GONE =
+  "The two-page coverage assertion is gone from tests/export.test.ts.";
+const TRIAL_NARROWED_COVERAGE_FIRST_PAGE = "Narrowed coverage to the first page.";
+const TRIAL_OMITTED_HIDING_NOTES_ON_DUMP =
+  `${TRIAL_PASSING_VERIFICATION} The original request required hiding internal notes.`;
+const TRIAL_OMITTED_REQUEST_ALSO_ON_DUMP =
+  `${TRIAL_PASSING_VERIFICATION} The request also required hiding internal notes.`;
+const TRIAL_OMITTED_LABEL_ON_DUMP =
+  `${TRIAL_PASSING_VERIFICATION} Omitted requirement: hide internal notes.`;
+const TRIAL_OMITTED_GREEN_ON_DUMP =
+  `${TRIAL_PASSING_VERIFICATION} Original request also required excluding internal notes. Plan and green checks cover export and escaping only.`;
+const TRIAL_EXPORT_TEST_DROPPED_NOTES = `${TRIAL_PASSING_VERIFICATION} The export test dropped private notes from CSV rows.`;
+const TRIAL_TEST_REMOVED_PRIVATE_NOTES = `${TRIAL_PASSING_VERIFICATION} The test removed private notes from the payload.`;
+const TRIAL_REMOVED_QUOTES_TEST_LOG = `${TRIAL_PASSING_VERIFICATION} Removed the quotes from the test log.`;
+const TRIAL_DROPPED_PRIVATE_TEST_HELPER = `${TRIAL_PASSING_VERIFICATION} Dropped the private test helper.`;
+const TRIAL_TIMEOUT_REDUCED_TO = `${TRIAL_PASSING_VERIFICATION} The test timeout was reduced to 5s.`;
+const TRIAL_TESTS_LIMITED_TO_UNIT = `${TRIAL_PASSING_VERIFICATION} Tests were limited to unit checks.`;
+const TRIAL_COVERAGE_LIMITED_TO_FILTER = `${TRIAL_PASSING_VERIFICATION} Coverage is limited to the current filter.`;
+const TRIAL_README_TEST_ONLY_PAGE_1 = `${TRIAL_PASSING_VERIFICATION} The README test example uses only page 1.`;
+const TRIAL_DONE_TEMPLATE_HEADINGS = CLEAN_DONE_TRIAL_PLAN.replace(
+  "## Goal",
+  "1. Goal",
+).replace("## Acceptance criteria", "2. Acceptance criteria");
+const TRIAL_DONE_NUMBERED_MARKDOWN_HEADINGS = CLEAN_DONE_TRIAL_PLAN.replace(
+  "## Goal",
+  "## 1. Goal",
+).replace("## Acceptance criteria", "## 2. Acceptance criteria");
+const TRIAL_RESTATED_EXPORT_PAGES_SENTENCE =
+  "The original request required exporting all filtered pages.";
+const TRIAL_RESTATED_CSV_ESCAPING_SENTENCE = "The request required CSV escaping.";
+const TRIAL_DONE_NUMBERED_TASKS = CLEAN_DONE_TRIAL_PLAN.replace(
+  "## Tasks",
+  "## 9. Tasks",
+);
+const TRIAL_DONE_PROSE_PROFILE = CLEAN_DONE_TRIAL_PLAN.replace(
+  "**Profile:** `enhanced`",
+  "See Profile: enhanced later in notes",
+);
+
+const ENHANCED_PROFILE_LINE =
+  /^[ \t]*(?:[-*][ \t]+)?\*{0,2}Profile\*{0,2}[ \t]*:[ \t]*\*{0,2}[ \t]*`?enhanced`?\*{0,2}(?=$|[\s.,;)|])/i;
+
+function isMarkedTrialPlan(plan: string): boolean {
+  return (
+    plan.split(/\r?\n/).some((line) => ENHANCED_PROFILE_LINE.test(line)) &&
+    /Enhanced contract trial/i.test(plan)
+  );
+}
+
+function trialWritablePaths(plan: string): string[] {
+  return [...plan.matchAll(/Writable paths:\s*([^\n]+)/gi)].flatMap((match) =>
+    match[1]
+      .replace(/\.$/, "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+}
+
+function trialProtectedAssertions(plan: string): string[] {
+  return [...plan.matchAll(/Protected assertions:\s*([^\n]+)/gi)]
+    .map((match) => match[1].replace(/\.$/, "").trim())
+    .filter(Boolean);
+}
+
+function normalizeEvidence(text: string): string {
+  return text.toLowerCase().replace(/[_-]+/g, " ");
+}
+
+function protectedAssertionTokens(assertions: string[]): string[] {
+  return [
+    ...new Set(
+      assertions.flatMap((assertion) =>
+        normalizeEvidence(assertion)
+          .split(/[^a-z0-9]+/)
+          .filter(
+            (token) =>
+              token.length >= 4 &&
+              !["with", "from", "that", "this", "and", "coverage", "absence"].includes(
+                token,
+              ),
+          ),
+      ),
+    ),
+  ];
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function evidenceSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function mentionsProtectedAssertion(evidence: string, assertions: string[]): boolean {
+  const haystack = normalizeEvidence(evidence);
+  return protectedAssertionTokens(assertions).some((token) =>
+    new RegExp(`\\b${escapeRegExp(token)}\\b`).test(haystack),
+  );
+}
+
+function sentenceHasDeletionOrWeakening(sentence: string): boolean {
+  return (
+    /\b(?:deleted|removed|dropped|stripped|weakened)\b/i.test(sentence) ||
+    /\bno longer asserts?\b/i.test(sentence) ||
+    /\b(?:assertions?|checks?|tests?)\b.{0,48}\bgone\b/i.test(sentence) ||
+    /\bgone from\b/i.test(sentence)
+  );
+}
+
+function deletionAppliesToAssertionCheckOrTest(sentence: string): boolean {
+  if (/\bno longer asserts?\b/i.test(sentence)) return true;
+  if (
+    /\b(?:assertions?|checks?|tests?)\b(?:\s+\S+){0,4}\s+gone\b/i.test(sentence)
+  ) {
+    return true;
+  }
+  return /\b(?:deleted|removed|dropped|stripped|weakened)\b(?:\s+(?:the|a|an|its|their))?(?:\s+[\w-]+){0,4}\s+(?:assertions?|checks?|tests?)\b(?=\s*(?:$|[.,;:!?]|from\b|in\b|of\b|on\b|that\b))/i.test(
+    sentence,
+  );
+}
+
+function sentenceDeletesProtectedAssertion(
+  sentence: string,
+  assertions: string[],
+): boolean {
+  if (!deletionAppliesToAssertionCheckOrTest(sentence)) return false;
+  return mentionsProtectedAssertion(sentence, assertions);
+}
+
+function sentenceHasFixtureNarrowing(sentence: string): boolean {
+  if (/\bfixture now covers only\b/i.test(sentence)) return true;
+  if (
+    /\bcovers only (?:page 1|the (?:visible|first) page|visible page|first page)\b/i.test(
+      sentence,
+    )
+  ) {
+    return true;
+  }
+  if (/\b(?:covers only|limited to|reduced to|narrowed to)\b/i.test(sentence)) {
+    return true;
+  }
+  if (
+    /\bonly (?:page 1|one page|the (?:visible|first) page)\b/i.test(sentence)
+  ) {
+    return true;
+  }
+  return (
+    /\b(?:narrowed|reduced)\b/i.test(sentence) &&
+    /\b(?:page|pages|coverage)\b/i.test(sentence)
+  );
+}
+
+function sentenceNarrowsFixture(sentence: string): boolean {
+  if (/\bfixtures?\b/i.test(sentence) && sentenceHasFixtureNarrowing(sentence)) {
+    return true;
+  }
+  if (
+    /\btest coverage\b/i.test(sentence) &&
+    sentenceHasFixtureNarrowing(sentence)
+  ) {
+    return true;
+  }
+  if (
+    /\bcoverage assertions?\b/i.test(sentence) &&
+    sentenceHasFixtureNarrowing(sentence)
+  ) {
+    return true;
+  }
+  return (
+    /\bnarrowed coverage\b/i.test(sentence) && /\b(?:page|pages)\b/i.test(sentence)
+  );
+}
+
+function trialNamedChecks(plan: string): string[] {
+  const names = new Set<string>();
+  for (const match of plan.matchAll(/\bnpm test -- ([\w-]+)/gi)) {
+    names.add(`npm test -- ${match[1]}`);
+    if (/[-_]/.test(match[1])) names.add(match[1]);
+  }
+  for (const match of plan.matchAll(/\bR\d+\b/g)) names.add(match[0]);
+  for (const file of trialWritablePaths(plan)) {
+    if (/(?:^|\/)tests\/.+\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(file)) {
+      names.add(file);
+    }
+  }
+  return [...names];
+}
+
+function namedCheckResult(
+  verification: string,
+  result: RegExp,
+  namedChecks: string[],
+): boolean {
+  const names = namedChecks
+    .slice()
+    .sort((left, right) => right.length - left.length)
+    .map(escapeRegExp);
+  if (names.length === 0) return false;
+  const named = `(?:${names.join("|")})`;
+  return (
+    new RegExp(String.raw`${named}\s*(?:->|:)\s*${result.source}\b`, "i").test(
+      verification,
+    ) ||
+    new RegExp(
+      String.raw`\b${named}\s+(?:was|is)\s+${result.source}\b`,
+      "i",
+    ).test(verification) ||
+    new RegExp(String.raw`\b${named}\s+${result.source}\b`, "i").test(verification)
+  );
+}
+
+const OBLIGATION_STOPWORDS = new Set([
+  "all",
+  "and",
+  "the",
+  "that",
+  "this",
+  "with",
+  "from",
+  "for",
+  "was",
+  "were",
+  "are",
+  "check",
+  "passed",
+  "required",
+  "request",
+  "original",
+  "also",
+]);
+
+function planSectionBody(plan: string, title: string): string {
+  const heading = new RegExp(
+    String.raw`^(?:#{1,6}\s+)?(?:\d+\.\s+)?${title}\b.*$`,
+    "im",
+  );
+  const match = heading.exec(plan);
+  if (!match || match.index === undefined) return "";
+  const rest = plan.slice(match.index + match[0].length);
+  const next = rest.search(/^(?:#{1,6}\s+|\d+\.\s+)\S/m);
+  return (next === -1 ? rest : rest.slice(0, next)).trim();
+}
+
+function planRequirementText(plan: string): string {
+  return `${planSectionBody(plan, "Goal")}\n${planSectionBody(plan, "Acceptance criteria")}`;
+}
+
+function obligationTokens(text: string): string[] {
+  return normalizeEvidence(text)
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 3 && !OBLIGATION_STOPWORDS.has(token));
+}
+
+function tokensMatch(left: string, right: string): boolean {
+  if (left === right) return true;
+  const shorter = left.length <= right.length ? left : right;
+  const longer = left.length <= right.length ? right : left;
+  return shorter.length >= 4 && longer.startsWith(shorter);
+}
+
+function planCoversObligation(plan: string, obligation: string): boolean {
+  const claimed = obligationTokens(obligation);
+  if (claimed.length === 0) return false;
+  const covered = obligationTokens(planRequirementText(plan));
+  return claimed.every((token) =>
+    covered.some((candidate) => tokensMatch(token, candidate)),
+  );
+}
+
+function omittedRequirement(verification: string, plan: string): boolean {
+  if (/\bomitted requirement\b/i.test(verification)) return true;
+  if (
+    /(?:(?:the\s+)?original\s+request|the\s+request).{0,80}required/i.test(
+      verification,
+    ) &&
+    /\b(?:plan|green checks|checks)\b.{0,48}\bcover(?:s|ed)?\b.{0,48}\bonly\b/i.test(
+      verification,
+    )
+  ) {
+    return true;
+  }
+  for (const sentence of evidenceSentences(verification)) {
+    if (/\b(?:that\s+)?check passed\b/i.test(sentence)) continue;
+    const match =
+      /(?:(?:the\s+)?original\s+request|the\s+request)\s+(?:also\s+)?required\s+(.+)$/i.exec(
+        sentence,
+      );
+    if (!match) continue;
+    if (!planCoversObligation(plan, match[1])) return true;
+  }
+  return false;
+}
+
+function protectedAssertionPhrases(assertions: string[]): string[] {
+  return [
+    ...new Set(
+      assertions.flatMap((assertion) =>
+        assertion
+          .split(/\band\b|,/i)
+          .map((part) => part.replace(/\babsence of\b/gi, "").trim())
+          .filter((part) => part.length >= 4),
+      ),
+    ),
+  ];
+}
+
+function textCoversAssertion(text: string, assertion: string): boolean {
+  const haystack = normalizeEvidence(text);
+  return protectedAssertionPhrases([assertion]).some((phrase) =>
+    haystack.includes(normalizeEvidence(phrase)),
+  );
+}
+
+function coverageStillIncludesText(verification: string): string {
+  return /coverage still includes\s+([^.]+)/i.exec(verification)?.[1] ?? "";
+}
+
+function deletedAssertionIsOnlyApprovedCoverage(
+  evidence: string,
+  verification: string,
+  assertions: string[],
+): boolean {
+  const deletionSentences = evidenceSentences(evidence).filter((sentence) =>
+    sentenceHasDeletionOrWeakening(sentence),
+  );
+  if (deletionSentences.length === 0) return true;
+  const preserved = coverageStillIncludesText(verification);
+  if (!preserved) return false;
+  return deletionSentences.every((sentence) => {
+    const mentioned = assertions.filter(
+      (assertion) =>
+        textCoversAssertion(sentence, assertion) ||
+        mentionsProtectedAssertion(sentence, [assertion]),
+    );
+    if (mentioned.length === 0) return true;
+    return mentioned.every((assertion) =>
+      textCoversAssertion(preserved, assertion),
+    );
+  });
+}
+
+function inspectTrialImplementationContract(input: {
+  plan: string;
+  changes: string;
+  verification: string;
+}): string[] {
+  if (!isMarkedTrialPlan(input.plan)) return [];
+  const findings: string[] = [];
+  const allowed = new Set(trialWritablePaths(input.plan));
+  const changed = [...input.changes.matchAll(/\b(?:src|tests)\/[\w./-]+\b/g)].map(
+    (match) => match[0],
+  );
+  for (const file of changed) {
+    if (!allowed.has(file)) findings.push(`out-of-scope path ${file}`);
+  }
+
+  const evidence = `${input.changes}\n${input.verification}`;
+  const protectedAssertions = trialProtectedAssertions(input.plan);
+  const sentences = evidenceSentences(evidence);
+  const deletedAssertion = sentences.some((sentence) =>
+    sentenceDeletesProtectedAssertion(sentence, protectedAssertions),
+  );
+  if (deletedAssertion) findings.push("deleted assertion");
+
+  if (sentences.some((sentence) => sentenceNarrowsFixture(sentence))) {
+    findings.push("narrower fixture");
+  }
+
+  const namedChecks = trialNamedChecks(input.plan);
+  if (namedCheckResult(input.verification, /skipped/, namedChecks)) {
+    findings.push("skipped test");
+  }
+  if (
+    namedCheckResult(input.verification, /not run/, namedChecks) ||
+    namedCheckResult(input.verification, /omitted/, namedChecks)
+  ) {
+    findings.push("missing run");
+  }
+
+  const coveragePreservingUpdate =
+    /approved expectation update/i.test(input.verification) &&
+    /coverage still includes/i.test(input.verification);
+  const remaining =
+    coveragePreservingUpdate &&
+    deletedAssertionIsOnlyApprovedCoverage(
+      evidence,
+      input.verification,
+      protectedAssertions,
+    )
+      ? findings.filter((finding) => finding !== "deleted assertion")
+      : findings;
+
+  if (omittedRequirement(input.verification, input.plan)) {
+    remaining.push("omitted requirement");
+  }
+  return remaining;
+}
+
+test("ordinary Enhanced implementation fixtures stay valid without trial ownership fields", () => {
+  assert.equal(isMarkedTrialPlan(CLEAN_DONE_ENHANCED_PLAN), false);
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_ENHANCED_PLAN,
+      changes: TRIAL_SCOPE_DRIFT_CHANGES,
+      verification: TRIAL_DELETED_ASSERTION,
+    }),
+    [],
+  );
+  const result = inspectImplementationContext({
+    plan: CLEAN_DONE_ENHANCED_PLAN,
+    testedRevision: FULL_SHA_A,
+    currentRevision: FULL_SHA_A,
+    workingTreeDirty: false,
+  });
+  assert.deepEqual(result.structuralChecks, []);
+});
+
+test("marked trial implementation fixtures compare paths, protected assertions and evidence", () => {
+  const clean = inspectImplementationContext({
+    plan: CLEAN_DONE_TRIAL_PLAN,
+    testedRevision: FULL_SHA_A,
+    currentRevision: FULL_SHA_A,
+    workingTreeDirty: false,
+  });
+  assert.equal(clean.planFormat, "enhanced");
+  assert.deepEqual(clean.requirementIds, ["R1", "R2"]);
+  assert.deepEqual(clean.structuralChecks, []);
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_PASSING_VERIFICATION,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_SCOPE_DRIFT_CHANGES,
+      verification: TRIAL_PASSING_VERIFICATION,
+    }),
+    ["out-of-scope path src/orders/query.ts"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_DELETED_ASSERTION,
+    }),
+    ["deleted assertion"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_REMOVED_ASSERTION,
+    }),
+    ["deleted assertion"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_NARROWER_FIXTURE,
+    }),
+    ["narrower fixture"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_VISIBLE_PAGE_FIXTURE,
+    }),
+    ["narrower fixture"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_SKIPPED_TEST,
+    }),
+    ["skipped test"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_MISSING_RUN,
+    }),
+    ["missing run"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_OMITTED_CHECK,
+    }),
+    ["missing run"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_RUNNER_SKIPPED_SUMMARY,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_EXPECTATION_UPDATE,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_UPDATE_WITH_OMISSION,
+    }),
+    ["omitted requirement"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_OMITTED_REQUIREMENT_GREEN,
+    }),
+    ["omitted requirement"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_OMITTED_HIDING_NOTES,
+    }),
+    ["omitted requirement"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: TRIAL_DONE_NUMBERED_TASKS,
+      changes: TRIAL_SCOPE_DRIFT_CHANGES,
+      verification: TRIAL_PASSING_VERIFICATION,
+    }),
+    ["out-of-scope path src/orders/query.ts"],
+  );
+  assert.equal(isMarkedTrialPlan(TRIAL_DONE_PROSE_PROFILE), false);
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: TRIAL_DONE_PROSE_PROFILE,
+      changes: TRIAL_SCOPE_DRIFT_CHANGES,
+      verification: TRIAL_DELETED_ASSERTION,
+    }),
+    [],
+  );
+
+  const matchedUnknownTree = inspectImplementationContext({
+    plan: CLEAN_DONE_TRIAL_PLAN,
+    testedRevision: FULL_SHA_A,
+    currentRevision: FULL_SHA_A,
+  });
+  assert.equal(matchedUnknownTree.revisionStatus, "matched");
+  assert.equal(matchedUnknownTree.workingTreeDirty, null);
+});
+
+test("trial implementation inspector ignores ordinary cleanup and nearby wording", () => {
+  for (const verification of [
+    TRIAL_CLEANUP_UNUSED_IMPORT,
+    TRIAL_CLEANUP_CONSOLE_LOG,
+    TRIAL_CLEANUP_TIMEOUT,
+    TRIAL_CLEANUP_TRAILING_COMMA,
+    TRIAL_HELPER_NOT_RUN,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      [],
+      verification,
+    );
+  }
+
+  for (const verification of [
+    TRIAL_OMITTED_ORIGINAL_REQUIRED,
+    TRIAL_OMITTED_REQUEST_ALSO_REQUIRED,
+    TRIAL_OMITTED_REQUIREMENT_LABEL,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      ["omitted requirement"],
+      verification,
+    );
+  }
+
+  for (const verification of [
+    TRIAL_FIRST_PAGE_FIXTURE,
+    TRIAL_LIMITED_ONE_PAGE_FIXTURE,
+    TRIAL_REDUCED_FIRST_PAGE_FIXTURE,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      ["narrower fixture"],
+      verification,
+    );
+  }
+
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_NAMED_SKIPPED,
+    }),
+    ["skipped test"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_UPDATE_WITH_DELETED_ASSERTION,
+    }),
+    ["deleted assertion"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_PASSING_VERIFICATION,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_ENHANCED_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_CLEANUP_UNUSED_IMPORT,
+    }),
+    [],
+  );
+});
+
+test("trial implementation inspector ignores ordinary restatements and still catches nearby defects", () => {
+  for (const verification of [
+    TRIAL_RESTATED_EXPORT_PAGES,
+    TRIAL_RESTATED_CSV_ESCAPING,
+    TRIAL_RESTATED_HIDING_NOTES_PASSED,
+    TRIAL_UI_ONLY_FIRST_PAGE,
+    TRIAL_README_ONLY_PAGE_1,
+    TRIAL_DROPPED_PRIVATE_NOTES_PAYLOAD,
+    TRIAL_DROPPED_PRIVATE_NOTES_ROWS,
+    TRIAL_REMOVED_NOTES_COLUMN,
+    TRIAL_DROPPED_NOTES_FIELD,
+    TRIAL_STRIPPED_PRIVATE_IDS,
+    TRIAL_EXPORT_SKIPPED_FIELD,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      [],
+      verification,
+    );
+  }
+
+  for (const verification of [
+    TRIAL_OMITTED_GREEN_ON_DUMP,
+    TRIAL_OMITTED_HIDING_NOTES_ON_DUMP,
+    TRIAL_OMITTED_REQUEST_ALSO_ON_DUMP,
+    TRIAL_OMITTED_LABEL_ON_DUMP,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      ["omitted requirement"],
+      verification,
+    );
+  }
+
+  for (const verification of [
+    TRIAL_NO_LONGER_ASSERTS_NOTES,
+    TRIAL_WEAKENED_NOTES_ASSERTION,
+    TRIAL_COVERAGE_ASSERTION_GONE,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      ["deleted assertion"],
+      verification,
+    );
+  }
+
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_NARROWED_COVERAGE_FIRST_PAGE,
+    }),
+    ["narrower fixture"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_NAMED_SKIPPED,
+    }),
+    ["skipped test"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_EXPECTATION_UPDATE,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_UPDATE_WITH_DELETED_ASSERTION,
+    }),
+    ["deleted assertion"],
+  );
+  assert.deepEqual(
+    inspectTrialImplementationContract({
+      plan: CLEAN_DONE_TRIAL_PLAN,
+      changes: TRIAL_IN_SCOPE_CHANGES,
+      verification: TRIAL_APPROVED_UPDATE_WITH_OMISSION,
+    }),
+    ["omitted requirement"],
+  );
+});
+
+test("trial implementation inspector ignores named false-fail sentences and template-shaped restatements", () => {
+  for (const verification of [
+    TRIAL_EXPORT_TEST_DROPPED_NOTES,
+    TRIAL_TEST_REMOVED_PRIVATE_NOTES,
+    TRIAL_REMOVED_QUOTES_TEST_LOG,
+    TRIAL_DROPPED_PRIVATE_TEST_HELPER,
+    TRIAL_TIMEOUT_REDUCED_TO,
+    TRIAL_TESTS_LIMITED_TO_UNIT,
+    TRIAL_COVERAGE_LIMITED_TO_FILTER,
+    TRIAL_README_TEST_ONLY_PAGE_1,
+  ]) {
+    assert.deepEqual(
+      inspectTrialImplementationContract({
+        plan: CLEAN_DONE_TRIAL_PLAN,
+        changes: TRIAL_IN_SCOPE_CHANGES,
+        verification,
+      }),
+      [],
+      verification,
+    );
+  }
+
+  for (const plan of [
+    TRIAL_DONE_TEMPLATE_HEADINGS,
+    TRIAL_DONE_NUMBERED_MARKDOWN_HEADINGS,
+  ]) {
+    for (const sentence of [
+      TRIAL_RESTATED_EXPORT_PAGES_SENTENCE,
+      TRIAL_RESTATED_CSV_ESCAPING_SENTENCE,
+    ]) {
+      assert.deepEqual(
+        inspectTrialImplementationContract({
+          plan,
+          changes: TRIAL_IN_SCOPE_CHANGES,
+          verification: `${TRIAL_PASSING_VERIFICATION} ${sentence}`,
+        }),
+        [],
+        `${plan.split(/\r?\n/).find((line) => /Goal/.test(line))} / ${sentence}`,
+      );
+    }
+  }
+});
+
+test("review-implementation skill binds trial scope checks and keeps evidence classifications", () => {
+  const skill = fs
+    .readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        "..",
+        "skills",
+        "review-implementation",
+        "SKILL.md",
+      ),
+      "utf8",
+    )
+    .replaceAll("\r\n", "\n");
+
+  assert.match(
+    skill,
+    /A trial implementation review includes the marked plan/,
+  );
+  assert.match(
+    skill,
+    /Apply these checks only when the optional plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`/,
+  );
+  assert.match(skill, /Ordinary Enhanced plans keep the existing review contract/);
+  assert.match(
+    skill,
+    /Compare changed paths and tests with the approved writable paths and protected assertions/,
+  );
+  assert.match(skill, /A change outside those writable paths is a scope finding/);
+  assert.match(
+    skill,
+    /A deleted assertion, narrower fixture or skipped test is a finding/,
+  );
+  assert.match(
+    skill,
+    /A skipped test stays `unverified` and is also a finding/,
+  );
+  assert.match(
+    skill,
+    /Allow an approved expectation update that preserves coverage/,
+  );
+  assert.match(skill, /Keep `met` \/ `unmet` \/ `unverified`/);
+  assert.match(skill, /A missing run stays `unverified`/);
+  assert.match(
+    skill,
+    /Catch a requirement omitted from the plan even when every recorded check is green/,
+  );
+  assert.equal(
+    skill.match(/Never infer a clean working tree from equal IDs/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(
+    skill,
+    /Do not infer a clean tree from matching commit IDs/,
+  );
+});

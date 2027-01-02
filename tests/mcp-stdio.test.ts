@@ -231,6 +231,14 @@ test("all eight tools advertise required payload fields and matching alias schem
   }
   assert.deepEqual(byName.rpbw.inputSchema, byName.rewrite_plan_build_workflow.inputSchema);
   assert.deepEqual(byName.rpbw.outputSchema, byName.rewrite_plan_build_workflow.outputSchema);
+  for (const name of ["rpbw", "rewrite_plan_build_workflow"] as const) {
+    const schema = byName[name].inputSchema;
+    assert.equal(schema.additionalProperties, false, name);
+    assert.equal(Object.hasOwn(schema.properties!, "contract_mode"), true, name);
+    assert.equal(schema.required?.includes("contract_mode") ?? false, false, name);
+    const field = schema.properties!.contract_mode as { const?: unknown; type?: unknown };
+    assert.equal(field.const, true, name);
+  }
 });
 
 test("manifest, lockfile and compiled server agree on the server identity and release version", async (t) => {
@@ -413,6 +421,71 @@ test("both plan-build aliases reject unknown keys and invalid profiles, then acc
     assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), enhanced);
     assert.deepEqual(await call(client, name, plan), standard);
     assert.deepEqual(await call(client, name, { ...plan, profile: "standard" }), standard);
+  }
+});
+
+test("both aliases accept Enhanced contract_mode and reject unsupported combinations", async t => {
+  const client = await startServer(t);
+  await client.listTools();
+  const names = ["rpbw", "rewrite_plan_build_workflow"] as const;
+  const omitted = await both(client, { ...plan, profile: "enhanced" });
+  const ordinary = await both(client, { ...plan, profile: "enhanced", contract_mode: undefined });
+  assert.deepEqual(ordinary, omitted);
+  assert.doesNotMatch(ordinary.text, /Enhanced contract trial/);
+  const trial = await both(client, { ...plan, profile: "enhanced", contract_mode: true });
+  assert.match(trial.text, /Profile: enhanced/);
+  assert.match(trial.text, /Enhanced contract trial/);
+  assert.match(trial.text, /Gate 0: Reply yes or go to begin read-only research/);
+  assert.match(trial.text, /Gate 1:.*yes or go before Phase 2/);
+  assert.match(trial.text, /Gate 2:.*yes or go before Phase 3/);
+  assert.match(trial.text, /clarification reply[^\n]*never approves a gate/i);
+  assert.match(trial.text, /independent reviewer/);
+  assert.deepEqual(trial.payload, ordinary.payload);
+  assert.deepEqual(trial.payload, {
+    version: 3, workflow: "sub_agent_three_phase", language: plan.language, hasProjectRules: true,
+  });
+  assert.notEqual(trial.text, ordinary.text);
+
+  const comparisonRoot = path.join(root, "tests/fixtures/comparison-project");
+  const filteredOrdinary = await both(client, {
+    ...plan, project_root: comparisonRoot, profile: "enhanced", target_paths: ["docs/help.md"],
+  });
+  const filteredTrial = await both(client, {
+    ...plan, project_root: comparisonRoot, profile: "enhanced",
+    target_paths: ["docs/help.md"], contract_mode: true,
+  });
+  assert.equal(filteredOrdinary.text.includes("Keep the source rule."), false);
+  assert.equal(filteredTrial.text.includes("Keep the source rule."), false);
+  assert.equal(filteredTrial.text.includes("Keep the documentation rule."), true);
+  assert.match(filteredTrial.text, /Skipped project rule \.cursor\/rules\/source\.mdc/);
+  assert.equal(filteredTrial.payload.hasProjectRules, true);
+  assert.match(filteredTrial.text, /Enhanced contract trial/);
+
+  for (const name of names) {
+    for (const invalid of [
+      { profile: "enhanced", contract_mode: "true" },
+      { profile: "enhanced", contract_mode: false },
+      { profile: "enhanced", contract_mode: true, unknown: true },
+      { contract_mode: true },
+      { profile: "standard", contract_mode: true },
+      { profile: "auto", contract_mode: true },
+    ]) {
+      const result = await client.callTool({ name, arguments: { ...plan, ...invalid } });
+      assert.equal(result.isError, true, `${name} accepted ${JSON.stringify(invalid)}`);
+      assert.equal(result.structuredContent, undefined);
+      assert.ok(Array.isArray(result.content));
+      assert.equal(result.content.length, 1);
+      assert.equal(result.content[0].type, "text");
+      assert.match(result.content[0].text, /Invalid arguments/i);
+      assert.doesNotMatch(result.content[0].text, /# Prompt Engineer Workflow|BEGIN_PAYLOAD_JSON|Enhanced contract trial/);
+    }
+    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced" }), {
+      text: ordinary.text, payload: ordinary.payload,
+    });
+    assert.deepEqual(await call(client, name, { ...plan, profile: "enhanced", contract_mode: true }), {
+      text: trial.text, payload: trial.payload,
+    });
+    assert.deepEqual(await call(client, name, plan), await call(client, "rpbw", plan));
   }
 });
 

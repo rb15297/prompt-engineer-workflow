@@ -14,7 +14,7 @@ Use one local installation and one MCP configuration. The plan-build skills remo
 
 Both workflows keep all three approval gates, implementation agents, both task reviews, structured results and opt-in handoffs.
 
-For proposed changes to Enhanced, see the [v2.2 roadmap](docs/roadmap/v2.2-workflow-enhancements.md). The examples here describe the current server.
+Ordinary `RPBW+` remains the current Enhanced default. An explicit Enhanced contract trial is available as an opt-in. See [Opt in to the Enhanced contract trial](#opt-in-to-the-enhanced-contract-trial) and the [v2.2 roadmap](docs/roadmap/v2.2-workflow-enhancements.md). The examples here describe the current server.
 
 Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, the agent asks for one without calling a tool. Plain `RPBW` always selects Standard, even for migrations. For example, `RPBW AUTO is the label to replace.` sends `AUTO is the label to replace.` unchanged. `RPBW+: Change only the heading from Help to Support.` stays Enhanced.
 
@@ -22,7 +22,7 @@ Only the literal `RPBW-AUTO:` at the start of a message opts in. With no task, t
 
 **Upgrading from v1.2** — Calls without a profile now use Standard. Use `RPBW+` or send `"profile": "enhanced"` to keep the v1.2 behavior. Update the existing `rpbw` skill as well as installing `rpbw-plus`. The installer preserves old copies, which may still contain Enhanced instructions. See [skill updates](#optional-cursor-skills).
 
-Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow`. Send the raw task without the chat shortcut. Omitting `profile` selects Standard.
+Direct MCP callers can use either `rpbw` or `rewrite_plan_build_workflow`. Send the raw task without the chat shortcut. Omitting `profile` selects Standard. For the Enhanced contract trial, follow [Opt in to the Enhanced contract trial](#opt-in-to-the-enhanced-contract-trial).
 
 ```json
 {
@@ -42,6 +42,34 @@ The selector matches the request against a narrow local English grammar. It reco
 Until you choose, there is no rewrite or Gate 0. Even `yes` or `go` leaves the choice pending. Once resolved, the agent follows the selected workflow, including any Enhanced product clarification. Inside Part A of the rewrite, before Gate 0, it shows the profile, reason and option to switch. For example, “Auto selected Enhanced. The migration requires coordination across components or systems. You can switch to Standard before research.”
 
 To override before approving Gate 0, say “Use Standard” or “Use Enhanced”. The server keeps no state. For an explicit choice or override, the client discards the old pack and reissues the same call with only `profile` changed to `"standard"` or `"enhanced"`. Preserve the original `prompt`, `language`, `project_root` and complete `target_paths` if supplied. Use the regenerated instructions and project rules. Keep clarifications separate and apply them to the new rewrite. In Part A, explain that the user chose the profile and offer the alternative again. Require fresh Gate 0 approval. Selection, clarification and override never approve a gate or start a phase, even with `yes` or `go`.
+
+### Opt in to the Enhanced contract trial
+
+Ordinary `RPBW+` stays Enhanced. The updated `rpbw-plus` skill still calls `rpbw` with `"profile": "enhanced"` and omits `contract_mode`. Plain `RPBW` stays Standard. Auto stays unchanged. Shortcuts stay unchanged.
+
+Request the trial explicitly. The skill then calls `listTools()`, confirms the advertised plan-build schema includes `contract_mode`, and sends `"contract_mode": true` with `"profile": "enhanced"` on `rpbw` or `rewrite_plan_build_workflow`.
+
+Direct callers use either `rpbw` or `rewrite_plan_build_workflow`. Call `listTools()`, confirm both plan-build schemas include `contract_mode`, and only then send `"profile": "enhanced"` and `"contract_mode": true`.
+
+```json
+{
+  "prompt": "Add CSV export for all filtered pages.",
+  "language": "TypeScript",
+  "project_root": "C:\\Projects\\MyApp",
+  "profile": "enhanced",
+  "contract_mode": true
+}
+```
+
+The trial pack keeps Enhanced and adds the marker `Profile: enhanced. This pack is the Enhanced contract trial.` Ordinary Enhanced packs stay unmarked. Both keep Gates 0–2, clarification that grants no approval, and the independent final review. The trial plan gives each task an owner, writable paths, protected assertions and a scope-escalation stop. Plan and implementation reviews apply those extra checks only when the plan includes both the profile marker and the trial marker.
+
+If `contract_mode` is absent from the schema or the call is rejected, explain the upgrade and let the user choose ordinary Enhanced. Confirm the advertised field before sending the flag. The planning baseline at `17f6136` rejects the extra field. Some older servers, including the pinned v1.3.0 build, can ignore an unknown key and return ordinary Enhanced. A successful unmarked pack is ordinary Enhanced. A corrected ordinary Enhanced call with `"profile": "enhanced"` and no `contract_mode` succeeds. Never silently downgrade an active trial. Do not send the flag with Standard, Auto or an omitted profile.
+
+**Upgrading for the trial** — Rebuild and reload the server. Confirm both plan-build tools advertise optional `contract_mode`. [Manually merge](#optional-cursor-skills) the updated `rpbw-plus`, `rpbw-handoff`, `review-plan` and `review-implementation` skills. The installer preserves existing copies.
+
+**Rollback** — Omit `contract_mode` and reload ordinary Enhanced. Merge a customized `rpbw-plus` skill with `git diff --no-index`, using the [skill-update path](#optional-cursor-skills).
+
+On the six comparison cases, the figures are normalized UTF-16 code units of the comparison packs. The ordinary Enhanced median is 11700.5 and the trial median is 10692.5, an 8.62% reduction. The six ordinary lengths are 11665, 11708, 11728, 11620, 11795 and 11693. The six trial lengths are 10657, 10700, 10720, 10612, 10787 and 10685. No trial case is longer than its ordinary baseline. See the [roadmap measured-limits table](docs/roadmap/v2.2-workflow-enhancements.md#measured-limits). Release of a shorter prompt requires a smaller median with no lost obligations. The earlier 40–60% reduction remains an experiment. Ordinary Enhanced stays the default regardless of that size result.
 
 ## Install and build
 
@@ -114,7 +142,7 @@ For project-local skills, set `$installed` to the project's `.cursor/skills` dir
 | --- | --- | --- |
 | `rewrite_coding_prompt` | You want a rewritten request. Set `confirm_before_run` to true to ask before implementation. The default is rewrite only. | `prompt`, `language`, optional `confirm_before_run` |
 | `story_scope_review` | The request may need splitting. The agent scans read-only, writes only the assessment and stops for your choice. | `story`, `language`, `project_root`, optional `target_paths` |
-| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile` and `target_paths` |
+| `rewrite_plan_build_workflow` | You have a bounded task and want research, planning and execution with separate approvals. | `prompt`, `language`, `project_root`, optional `profile`, `target_paths` and `contract_mode` (Enhanced-only; confirm the advertised schema first — see [Opt in to the Enhanced contract trial](#opt-in-to-the-enhanced-contract-trial)) |
 | `rpbw` | You want the short alias for the same workflow. | Same as `rewrite_plan_build_workflow` |
 | `rpbw_resume` | You have a checkpoint and want one next action or blocker. | `version`, `language`, `checkpoint`, optional `current` |
 | `review_plan` | You want an opt-in, read-only review of a plan against the original request before Gate 2. | `request`, `plan`, `language`, optional `clarifications`, `project_root`, `target_paths` |
@@ -367,7 +395,8 @@ On success, `content[0].text` contains the instructions and `structuredContent` 
 
 ### Updating existing clients and checkpoints
 
-- **Plan-build calls.** Both `rpbw` and `rewrite_plan_build_workflow` reject extra keys. Correct typos such as `profle` to `profile` or remove unsupported fields. Resend the original `prompt`, `language`, `project_root`, complete `target_paths` if supplied and intended profile. Never retry Enhanced as Standard by dropping or changing `profile`.
+- **Plan-build calls.** The current server rejects extra keys on both `rpbw` and `rewrite_plan_build_workflow`. Correct typos such as `profle` to `profile` or remove unsupported fields. Resend the original `prompt`, `language`, `project_root`, complete `target_paths` if supplied and intended profile. Never retry Enhanced as Standard by dropping or changing `profile`.
+- **Enhanced contract trial.** Send `contract_mode: true` only with explicit `profile: "enhanced"`. Confirm the advertised schema includes `contract_mode` before the call. If the field is absent, stop the trial even when an older server would ignore the extra key. The planning baseline rejects `contract_mode`. After a rejection or an unmarked ordinary pack, explain the upgrade and let the user choose ordinary Enhanced. A corrected ordinary Enhanced call succeeds. Never silently downgrade an active trial.
 - **Stale checkpoints.** Give each check, review, acceptance rerun and summary a distinct `run` ID. In `after`, reference the preceding runs by their `run` values. The specification review references all check runs for that task, the quality review references its specification review, and final acceptance references all task quality reviews. Enhanced adds an independent review after acceptance. The summary references the last required run. Rerun steps with missing or stale proof and refresh dependent reviews. Never invent IDs to fill gaps.
 - **Enhanced plans.** Repair malformed Acceptance criteria tables with each header exactly once (`ID | Original requirement | Task | Check | Result | Evidence`). Give every requirement a unique ID, task and check. Use `not run` for pending checks. Record `passed` with concrete evidence or `failed` for a demonstrated failure. Ambiguous results remain unverified.
 - **Implementation reviews.** Resolve `tested_revision` and `current_revision` in the client to full commit IDs of the same length (40 or 64 hexadecimal digits). Leave unresolved revisions unverified. Check the working tree separately.
@@ -420,7 +449,7 @@ These checks measure MCP output only. For an optional live client trial, record 
 
 ## Workflow roadmap
 
-The [v2.2 proposal](docs/roadmap/v2.2-workflow-enhancements.md) follows one requirement from the approved plan through implementation, review and a requested handoff. It proposes explicit write boundaries, protected acceptance tests and a shorter opt-in Enhanced prompt. The [implementation plan](docs/plans/2026-12-31-v2-2-workflow-enhancements.md) includes the baseline, open decisions and tests for each change. These features are still in planning.
+The [v2.2 roadmap](docs/roadmap/v2.2-workflow-enhancements.md) follows one requirement from the approved plan through implementation, review and a requested handoff. Ordinary `RPBW+` remains the current Enhanced default. The Enhanced contract trial is an explicit opt-in with write boundaries, protected acceptance tests and a shorter prompt. See [Opt in to the Enhanced contract trial](#opt-in-to-the-enhanced-contract-trial) for capability detection, skill upgrade, fallback and rollback. The [implementation plan](docs/plans/2026-12-31-v2-2-workflow-enhancements.md) records the baseline, resolved decisions and tests. Live client trials, the pinned v1.3.0 comparison on a dirty tree, and CI on Ubuntu and Windows remain separate evidence.
 
 The [reliability changes](docs/pr/2026-12-31-workflow-improvements.md) merged in [PR #11](https://github.com/rb15297/prompt-engineer-workflow/pull/11). If you maintain a client or resume an older handoff, see [updating existing clients and checkpoints](#updating-existing-clients-and-checkpoints).
 

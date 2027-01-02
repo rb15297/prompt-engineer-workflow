@@ -337,3 +337,347 @@ test("unknown clarification and exhausted recovery remain blockers during execut
   input.current!.blocker = "none";
   assert.deepEqual(action(input), { kind: "blocked", reason: "retry_limit" });
 });
+
+// Keep this helper aligned with the v1 refine in workflows/resume.ts:
+// Buffer.byteLength(JSON.stringify(expanded)) must use the same 128 KiB ceiling.
+const SIZE_LIMIT = 128 * 1024;
+type Repo = Input["checkpoint"]["repo"];
+type Proof = NonNullable<NonNullable<Input["current"]>["tasks"]>[number]["spec"];
+type CompactProof = {
+  state: "passed" | "pending" | "failed" | "unknown";
+  snapshot?: string;
+  run?: string;
+  after?: string[];
+  unchanged?: boolean;
+};
+type CompactTask = {
+  id: string;
+  work: "pending" | "in_progress" | "implemented" | "unknown";
+  checks?: Array<CompactProof & { id: string }>;
+  spec?: CompactProof;
+  quality?: CompactProof;
+};
+type CompactCheckpoint = {
+  version: 1;
+  language: string;
+  plan: { path?: string; state: "none" | "draft" | "saved" | "unknown"; revision?: string };
+  task: string;
+  role: string;
+  snapshots: Record<string, NonNullable<Repo>>;
+  checkpoint: Omit<Input["checkpoint"], "repo" | "tasks" | "plan"> & {
+    repo?: string;
+    plan?: { state: "none" | "draft" | "saved" | "unknown"; revision?: string };
+    tasks?: CompactTask[];
+  };
+  pending: Array<{ task: string; role: string; id?: string }>;
+  trial?: unknown;
+};
+
+function pendingSpec(): Input {
+  const input = execution();
+  const task = input.current!.tasks![0];
+  task.checks = [{ id: "test", ...passed }];
+  task.spec = pending;
+  task.quality = pending;
+  return input;
+}
+
+function snapshotKey(value: NonNullable<Repo>) {
+  return JSON.stringify(value);
+}
+
+function compactProof(proof: Proof | undefined, snapshots: Record<string, NonNullable<Repo>>, intern: Map<string, string>): CompactProof | undefined {
+  if (!proof) return undefined;
+  const { repo: proofRepo, ...rest } = proof;
+  if (!proofRepo) return rest;
+  const key = snapshotKey(proofRepo);
+  let id = intern.get(key);
+  if (!id) {
+    id = "s" + (intern.size + 1);
+    intern.set(key, id);
+    snapshots[id] = proofRepo;
+  }
+  return { ...rest, snapshot: id };
+}
+
+function compactCheckpoint(input: Input, extras: Partial<Pick<CompactCheckpoint, "plan" | "task" | "role" | "pending" | "trial">> = {}): CompactCheckpoint {
+  const snapshots: Record<string, NonNullable<Repo>> = {};
+  const intern = new Map<string, string>();
+  const internRepo = (value: NonNullable<Repo>) => {
+    const key = snapshotKey(value);
+    let id = intern.get(key);
+    if (!id) {
+      id = "s" + (intern.size + 1);
+      intern.set(key, id);
+      snapshots[id] = value;
+    }
+    return id;
+  };
+  const { repo: checkpointRepo, tasks, plan, ...checkpointRest } = input.checkpoint;
+  return {
+    version: 1,
+    language: input.language,
+    plan: extras.plan ?? { path: "docs/plans/example.md", state: plan?.state ?? "unknown", revision: plan?.revision },
+    task: extras.task ?? "T1",
+    role: extras.role ?? "spec_review",
+    snapshots,
+    checkpoint: {
+      ...checkpointRest,
+      plan,
+      repo: checkpointRepo ? internRepo(checkpointRepo) : undefined,
+      tasks: tasks?.map(task => ({
+        id: task.id,
+        work: task.work,
+        checks: task.checks?.map(check => ({ id: check.id, ...compactProof(check, snapshots, intern)! })),
+        spec: compactProof(task.spec, snapshots, intern),
+        quality: compactProof(task.quality, snapshots, intern),
+      })),
+    },
+    pending: extras.pending ?? [{ task: "T1", role: "spec" }],
+    trial: extras.trial,
+  };
+}
+
+function stopForReconciliation(reason: string): never {
+  throw new Error("stop for reconciliation: " + reason);
+}
+
+function resolveSnapshot(snapshots: Record<string, NonNullable<Repo>>, id: string) {
+  if (!Object.hasOwn(snapshots, id)) stopForReconciliation("missing snapshot " + id);
+  return snapshots[id];
+}
+
+function expandProof(proof: CompactProof | undefined, snapshots: Record<string, NonNullable<Repo>>): Proof {
+  if (!proof) return proof;
+  const { snapshot, ...rest } = proof;
+  if (proof.state === "passed" && snapshot === undefined) {
+    stopForReconciliation("passed proof missing snapshot");
+  }
+  if (snapshot === undefined) return rest;
+  return { ...rest, repo: resolveSnapshot(snapshots, snapshot) };
+}
+
+function expandCompact(compact: CompactCheckpoint, current: Input["current"]): Input {
+  if (compact.version !== 1) stopForReconciliation("unsupported compact version");
+  const { trial: _trial, plan, snapshots, checkpoint, language } = compact;
+  void _trial;
+  void plan;
+  const expanded: Input = {
+    version: 1,
+    language,
+    checkpoint: {
+      ...checkpoint,
+      repo: checkpoint.repo === undefined ? undefined : resolveSnapshot(snapshots, checkpoint.repo),
+      tasks: checkpoint.tasks?.map(task => ({
+        id: task.id,
+        work: task.work,
+        checks: task.checks?.map(check => ({ id: check.id, ...expandProof(check, snapshots)! })),
+        spec: expandProof(task.spec, snapshots),
+        quality: expandProof(task.quality, snapshots),
+      })),
+    },
+    current,
+  };
+  // Same encoding and 128 KiB ceiling as the v1 refine in workflows/resume.ts.
+  const encoded = JSON.stringify(expanded);
+  if (Buffer.byteLength(encoded) > SIZE_LIMIT) stopForReconciliation("expanded evidence exceeds the size limit");
+  const parsed = resumeInput.safeParse(expanded);
+  if (!parsed.success) stopForReconciliation("expanded evidence is not valid v1 input");
+  return parsed.data;
+}
+
+function compactAction(compact: CompactCheckpoint, current: Input["current"]) {
+  return action(expandCompact(compact, current));
+}
+
+function assertExpandedCheckpointProofs(expanded: Input, original: Input) {
+  const compactTask = original.checkpoint.tasks![0];
+  const expandedTask = expanded.checkpoint.tasks![0];
+  assert.deepEqual(expandedTask.checks![0].repo, compactTask.checks![0].repo);
+  assert.equal(expandedTask.checks![0].run, compactTask.checks![0].run);
+  assert.deepEqual(expandedTask.checks![0].after, compactTask.checks![0].after);
+  assert.equal("snapshot" in expandedTask.checks![0], false);
+  assert.deepEqual(expandedTask.spec, compactTask.spec);
+  assert.deepEqual(expandedTask.spec!.repo, compactTask.spec!.repo);
+  assert.equal(expandedTask.spec!.run, compactTask.spec!.run);
+  assert.deepEqual(expandedTask.spec!.after, compactTask.spec!.after);
+  assert.equal("snapshot" in expandedTask.spec!, false);
+  assert.deepEqual(expandedTask.quality, compactTask.quality);
+  assert.deepEqual(expandedTask.quality!.repo, compactTask.quality!.repo);
+  assert.equal(expandedTask.quality!.run, compactTask.quality!.run);
+  assert.deepEqual(expandedTask.quality!.after, compactTask.quality!.after);
+  assert.equal("snapshot" in expandedTask.quality!, false);
+}
+
+test("expanded compact snapshot round-trips a pending specification review", () => {
+  const original = pendingSpec();
+  assert.deepEqual(action(original), { kind: "spec_review", taskId: "T1" });
+  const compact = compactCheckpoint(original, { trial: { id: "M3", note: "local only" } });
+  assert.equal(Object.keys(compact.snapshots).length, 1);
+  assert.equal(compact.checkpoint.repo, "s1");
+  assert.equal(compact.checkpoint.tasks![0].checks![0].snapshot, "s1");
+  assert.equal("repo" in compact.checkpoint.tasks![0].checks![0], false);
+  assert.equal(compact.checkpoint.tasks![0].spec!.snapshot, "s1");
+  assert.equal(compact.checkpoint.tasks![0].spec!.run, original.checkpoint.tasks![0].spec!.run);
+  assert.deepEqual(compact.checkpoint.tasks![0].spec!.after, original.checkpoint.tasks![0].spec!.after);
+  assert.equal("repo" in compact.checkpoint.tasks![0].spec!, false);
+  assert.equal(compact.checkpoint.tasks![0].quality!.snapshot, "s1");
+  assert.equal(compact.checkpoint.tasks![0].quality!.run, original.checkpoint.tasks![0].quality!.run);
+  assert.deepEqual(compact.checkpoint.tasks![0].quality!.after, original.checkpoint.tasks![0].quality!.after);
+  assert.equal("repo" in compact.checkpoint.tasks![0].quality!, false);
+  const expanded = expandCompact(compact, original.current);
+  assert.equal("trial" in expanded, false);
+  assert.deepEqual(expanded.checkpoint.repo, repo);
+  assert.deepEqual(expanded.checkpoint.tasks![0].checks![0].repo, repo);
+  assertExpandedCheckpointProofs(expanded, original);
+  assert.deepEqual(expanded.current!.gates, original.current!.gates);
+  assert.deepEqual(expanded.checkpoint.gates, compact.checkpoint.gates);
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+  assert.deepEqual(compactAction(compact, original.current), { kind: "spec_review", taskId: "T1" });
+});
+
+test("legacy resume fixtures without a compact block still reconcile", () => {
+  const input = pendingSpec();
+  assert.deepEqual(action(input), { kind: "spec_review", taskId: "T1" });
+  const legacy = pre();
+  legacy.checkpoint.profile = undefined;
+  assert.deepEqual(action(legacy), { kind: "choose_profile" });
+});
+
+function assertMissingSnapshot(mutate: (compact: CompactCheckpoint) => void) {
+  const original = pendingSpec();
+  const compact = compactCheckpoint(original);
+  mutate(compact);
+  const before = JSON.stringify(compact);
+  assert.throws(() => expandCompact(compact, original.current), /stop for reconciliation: missing snapshot/);
+  assert.equal(JSON.stringify(compact), before);
+}
+
+test("unknown snapshot IDs stop for reconciliation", () => {
+  assertMissingSnapshot(compact => { compact.checkpoint.repo = "absent"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].checks![0].snapshot = "missing"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].spec!.snapshot = "missing-spec"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].quality!.snapshot = "missing-quality"; });
+});
+
+test("inherited snapshot keys stop as missing references", () => {
+  assertMissingSnapshot(compact => { compact.checkpoint.repo = "toString"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].checks![0].snapshot = "toString"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].spec!.snapshot = "toString"; });
+  assertMissingSnapshot(compact => { compact.checkpoint.tasks![0].quality!.snapshot = "toString"; });
+});
+
+test("a passed compact proof without a snapshot ID stops for reconciliation", () => {
+  const original = pendingSpec();
+  const compact = compactCheckpoint(original);
+  delete compact.checkpoint.tasks![0].spec!.snapshot;
+  const before = JSON.stringify(compact);
+  assert.throws(() => expandCompact(compact, original.current), /stop for reconciliation/);
+  assert.equal(JSON.stringify(compact), before);
+  const checkCompact = compactCheckpoint(original);
+  delete checkCompact.checkpoint.tasks![0].checks![0].snapshot;
+  const checkBefore = JSON.stringify(checkCompact);
+  assert.throws(() => expandCompact(checkCompact, original.current), /stop for reconciliation/);
+  assert.equal(JSON.stringify(checkCompact), checkBefore);
+  const qualityCompact = compactCheckpoint(original);
+  delete qualityCompact.checkpoint.tasks![0].quality!.snapshot;
+  const qualityBefore = JSON.stringify(qualityCompact);
+  assert.throws(() => expandCompact(qualityCompact, original.current), /stop for reconciliation/);
+  assert.equal(JSON.stringify(qualityCompact), qualityBefore);
+});
+
+test("duplicate runs stay stale after compact expansion", () => {
+  const original = pendingSpec();
+  original.current!.tasks![0].spec = { ...specPass, run: passed.run };
+  const compact = compactCheckpoint(original);
+  const expanded = expandCompact(compact, original.current);
+  assertExpandedCheckpointProofs(expanded, original);
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+  assertStale(expanded, { kind: "spec_review", taskId: "T1" });
+});
+
+test("a changed snapshot stays stale after compact expansion", () => {
+  const original = pendingSpec();
+  original.current!.tasks![0].checks = [{ id: "test", ...passed, repo: { ...repo, head: "b".repeat(40) } }];
+  const compact = compactCheckpoint(original);
+  const expanded = expandCompact(compact, original.current);
+  assertExpandedCheckpointProofs(expanded, original);
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+  assert.deepEqual(compactAction(compact, original.current), { kind: "verify", taskId: "T1", checkId: "test" });
+  assert.deepEqual(run(expanded).discrepancies, ["verification_stale"]);
+});
+
+test("conflicting profiles still block after compact expansion", () => {
+  const original = pendingSpec();
+  original.current!.profile = "pending";
+  const compact = compactCheckpoint(original);
+  assert.deepEqual(compactAction(compact, original.current), { kind: "blocked", reason: "profile_conflict" });
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+});
+
+test("material plan changes still block after compact expansion", () => {
+  const original = pendingSpec();
+  original.current!.plan!.comparison = "material";
+  const compact = compactCheckpoint(original);
+  assert.deepEqual(compactAction(compact, original.current), { kind: "blocked", reason: "plan_changed", gate: 2 });
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+});
+
+test("missing proof still requests the pending review after compact expansion", () => {
+  const original = pendingSpec();
+  original.current!.tasks![0].checks = undefined;
+  original.current!.tasks![0].spec = pending;
+  const compact = compactCheckpoint(original);
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+  assert.deepEqual(compactAction(compact, original.current), { kind: "verify", taskId: "T1" });
+});
+
+test("copied approvals without independent current gates stay approval_unknown", () => {
+  const original = pendingSpec();
+  original.checkpoint.gates = { gate0: "approved", gate1: "approved", gate2: "approved" };
+  original.current!.gates = undefined;
+  const compact = compactCheckpoint(original);
+  assert.deepEqual(compact.checkpoint.gates, { gate0: "approved", gate1: "approved", gate2: "approved" });
+  const expanded = expandCompact(compact, original.current);
+  assert.equal(expanded.current!.gates, undefined);
+  assert.deepEqual(expanded.checkpoint.gates, compact.checkpoint.gates);
+  assert.deepEqual(compactAction(compact, original.current), { kind: "blocked", reason: "approval_unknown", gate: 0 });
+  assert.deepEqual(compactAction(compact, original.current), action(original));
+});
+
+test("expansion that exceeds 128 KiB stops without truncating evidence", () => {
+  const original = pendingSpec();
+  const compact = compactCheckpoint(original);
+  const bulky = "e".repeat(64);
+  compact.snapshots.s1 = { ...repo, staged: bulky, unstaged: bulky, untracked: bulky };
+  compact.checkpoint.tasks = Array.from({ length: 40 }, (_, t) => ({
+    id: "T" + t,
+    work: "implemented" as const,
+    checks: Array.from({ length: 40 }, (_, i) => ({
+      id: "C" + i, state: "passed" as const, snapshot: "s1", run: "r" + t + "-" + i,
+    })),
+  }));
+  const before = JSON.stringify(compact);
+  assert.ok(Buffer.byteLength(before) < SIZE_LIMIT);
+  const oversized = {
+    version: 1 as const,
+    language: original.language,
+    checkpoint: {
+      ...original.checkpoint,
+      tasks: compact.checkpoint.tasks!.map(task => ({
+        id: task.id,
+        work: task.work,
+        checks: task.checks!.map(check => ({
+          id: check.id, state: check.state, run: check.run, repo: compact.snapshots.s1,
+        })),
+      })),
+    },
+    current: original.current,
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(oversized)) > SIZE_LIMIT);
+  assert.equal(resumeInput.safeParse(oversized).success, false);
+  assert.throws(() => expandCompact(compact, original.current), /stop for reconciliation: expanded evidence exceeds the size limit/);
+  assert.equal(JSON.stringify(compact), before);
+  assert.equal(compact.checkpoint.tasks.length, 40);
+  assert.equal(compact.checkpoint.tasks[0].checks!.length, 40);
+});

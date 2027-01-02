@@ -878,3 +878,237 @@ test("workflows/review-plan.ts remains pure TypeScript with no node:fs imports",
   assert.doesNotMatch(source, /from\s+["']fs["']/);
   assert.doesNotMatch(source, /\bfs\./);
 });
+
+const CLEAN_TRIAL_ENHANCED_PLAN = CLEAN_ENHANCED_PLAN.replace(
+  "**Profile:** `enhanced`",
+  "**Profile:** `enhanced`\n\nEnhanced contract trial",
+).replace(
+  "- [ ] T1: Implement paginated order export endpoint in `src/orders/export.ts`.",
+  `- [ ] T1 — Export matching orders. Owner: current builder.
+  Writable paths: src/orders/export.ts, tests/export.test.ts.
+  Protected assertions: two-page coverage and absence of private notes.
+  Stop if the query interface needs to change.`,
+).replace(
+  "- [ ] T2: Format CSV rows with UTF-8 BOM and run all acceptance commands.",
+  `- [ ] T2 — Format CSV rows. Owner: current builder.
+  Writable paths: src/orders/csv.ts, tests/csv-format.test.ts.
+  Protected assertions: column order and UTF-8 BOM.
+  Stop if the CSV encoder contract needs to change.`,
+);
+
+const TRIAL_PLAN_MISSING_OWNER = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "Owner: current builder.",
+  "",
+);
+
+const TRIAL_PLAN_MISSING_WRITABLE_PATHS = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  /Writable paths: src\/orders\/export\.ts, tests\/export\.test\.ts\.\r?\n/,
+  "",
+);
+
+const TRIAL_PLAN_MISSING_PROTECTED_ASSERTIONS = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  /Protected assertions: two-page coverage and absence of private notes\.\r?\n/,
+  "",
+);
+
+const TRIAL_PLAN_DUPLICATE_TASK_IDS = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "- [ ] T2 — Format CSV rows.",
+  "- [ ] T1 — Format CSV rows.",
+);
+
+const TRIAL_PLAN_MISSING_STOP = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  /  Stop if the query interface needs to change\.\r?\n/,
+  "",
+);
+
+const TRIAL_PLAN_ESCALATE_STOP = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "Stop if the query interface needs to change.",
+  "Escalate if the query interface needs to change.",
+);
+
+const TRIAL_PLAN_NUMBERED_TASKS = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "## Tasks",
+  "## 9. Tasks",
+);
+
+const TRIAL_PLAN_TEMPLATE_TASKS_HEADING = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "## Tasks",
+  "9. Tasks — checkbox tasks with exact paths, snippets, and tests",
+);
+
+const TRIAL_PLAN_PROSE_PROFILE = CLEAN_TRIAL_ENHANCED_PLAN.replace(
+  "**Profile:** `enhanced`",
+  "See Profile: enhanced later in notes",
+);
+
+const ENHANCED_PROFILE_LINE =
+  /^[ \t]*(?:[-*][ \t]+)?\*{0,2}Profile\*{0,2}[ \t]*:[ \t]*\*{0,2}[ \t]*`?enhanced`?\*{0,2}(?=$|[\s.,;)|])/i;
+
+function isMarkedTrialPlan(plan: string): boolean {
+  return (
+    plan.split(/\r?\n/).some((line) => ENHANCED_PROFILE_LINE.test(line)) &&
+    /Enhanced contract trial/i.test(plan)
+  );
+}
+
+function trialTaskBlocks(plan: string): string[] {
+  const heading = /^(?:##\s+)?(?:\d+\.\s+)?Tasks\b.*$/im.exec(plan);
+  if (!heading || heading.index === undefined) return [];
+  const rest = plan.slice(heading.index + heading[0].length);
+  const next = rest.search(/^## /m);
+  const tasks = next === -1 ? rest : rest.slice(0, next);
+  return tasks
+    .split(/(?=^- \[[ xX]\] )/m)
+    .map((block) => block.trim())
+    .filter((block) => /^- \[[ xX]\] /.test(block));
+}
+
+function inspectTrialPlanContract(plan: string): string[] {
+  if (!isMarkedTrialPlan(plan)) return [];
+  const findings: string[] = [];
+  const blocks = trialTaskBlocks(plan);
+  const ids = blocks.map((block) => {
+    const match = /^- \[[ xX]\] (T\d+)\b/.exec(block);
+    return match?.[1] ?? "";
+  });
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (!id) findings.push("missing task ID");
+    else if (seen.has(id)) findings.push(`duplicate task ID ${id}`);
+    else seen.add(id);
+  }
+  for (const block of blocks) {
+    const id = /^- \[[ xX]\] (T\d+)\b/.exec(block)?.[1] ?? "task";
+    if (!/\bOwner:\s*\S/.test(block)) findings.push(`${id} missing owner`);
+    if (!/\bWritable paths:\s*\S/.test(block)) findings.push(`${id} missing writable paths`);
+    if (!/\bProtected assertions:\s*\S/.test(block)) {
+      findings.push(`${id} missing protected assertions`);
+    }
+    if (!/\b(?:Stop|Escalate) if\b/i.test(block)) findings.push(`${id} missing stop`);
+  }
+  return findings;
+}
+
+test("ordinary Enhanced review fixtures stay valid without trial ownership fields", () => {
+  assert.equal(isMarkedTrialPlan(CLEAN_ENHANCED_PLAN), false);
+  assert.deepEqual(inspectTrialPlanContract(CLEAN_ENHANCED_PLAN), []);
+  assert.deepEqual(inspectPlanStructure(CLEAN_ENHANCED_PLAN).structuralChecks, []);
+  assert.doesNotMatch(CLEAN_ENHANCED_PLAN, /\bOwner:/);
+  assert.doesNotMatch(CLEAN_ENHANCED_PLAN, /\bWritable paths:/);
+  assert.doesNotMatch(CLEAN_ENHANCED_PLAN, /\bProtected assertions:/);
+});
+
+test("marked trial plan fixtures require unique IDs, owners, writable paths, protected assertions and stops", () => {
+  assert.equal(isMarkedTrialPlan(CLEAN_TRIAL_ENHANCED_PLAN), true);
+  assert.deepEqual(inspectTrialPlanContract(CLEAN_TRIAL_ENHANCED_PLAN), []);
+  const clean = inspectPlanStructure(CLEAN_TRIAL_ENHANCED_PLAN);
+  assert.equal(clean.planFormat, "enhanced");
+  assert.deepEqual(clean.requirementIds, ["R1", "R2"]);
+  assert.deepEqual(clean.structuralChecks, []);
+
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_MISSING_OWNER), [
+    "T1 missing owner",
+  ]);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_MISSING_WRITABLE_PATHS), [
+    "T1 missing writable paths",
+  ]);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_MISSING_PROTECTED_ASSERTIONS), [
+    "T1 missing protected assertions",
+  ]);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_MISSING_STOP), [
+    "T1 missing stop",
+  ]);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_ESCALATE_STOP), []);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_DUPLICATE_TASK_IDS), [
+    "duplicate task ID T1",
+  ]);
+  assert.equal(isMarkedTrialPlan(TRIAL_PLAN_PROSE_PROFILE), false);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_PROSE_PROFILE), []);
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_NUMBERED_TASKS), []);
+  assert.deepEqual(
+    inspectTrialPlanContract(
+      TRIAL_PLAN_NUMBERED_TASKS.replace("Owner: current builder.", ""),
+    ),
+    ["T1 missing owner"],
+  );
+  assert.deepEqual(inspectTrialPlanContract(TRIAL_PLAN_TEMPLATE_TASKS_HEADING), []);
+  assert.deepEqual(
+    inspectTrialPlanContract(
+      TRIAL_PLAN_TEMPLATE_TASKS_HEADING.replace("Owner: current builder.", ""),
+    ),
+    ["T1 missing owner"],
+  );
+
+  for (const plan of [
+    TRIAL_PLAN_MISSING_OWNER,
+    TRIAL_PLAN_MISSING_WRITABLE_PATHS,
+    TRIAL_PLAN_MISSING_PROTECTED_ASSERTIONS,
+    TRIAL_PLAN_MISSING_STOP,
+    TRIAL_PLAN_ESCALATE_STOP,
+    TRIAL_PLAN_DUPLICATE_TASK_IDS,
+  ]) {
+    assert.deepEqual(inspectPlanStructure(plan).structuralChecks, []);
+  }
+});
+
+test("trial template and review-plan skill bind ownership checks to marked trial plans", () => {
+  const trialTemplate = fs.readFileSync(
+    path.resolve(import.meta.dirname, "..", "workflows", "enhanced-contract.ts"),
+    "utf8",
+  );
+  const ordinaryTemplate = fs.readFileSync(
+    path.resolve(import.meta.dirname, "..", "workflows", "enhanced.ts"),
+    "utf8",
+  );
+  const skill = fs
+    .readFileSync(
+      path.resolve(import.meta.dirname, "..", "skills", "review-plan", "SKILL.md"),
+      "utf8",
+    )
+    .replaceAll("\r\n", "\n");
+
+  assert.match(trialTemplate, /ID \| Original requirement \| Task \| Check \| Result \| Evidence/);
+  for (const section of [
+    "1. Goal",
+    "2. Acceptance criteria",
+    "3. Research context",
+    "4. Architecture",
+    "5. Decisions table",
+    "6. Open decisions table",
+    "7. Scope boundary",
+    "8. Out of scope",
+    "9. Tasks",
+    "10. Agent handoff",
+  ]) {
+    assert.match(trialTemplate, new RegExp(section.replace(".", "\\.")));
+  }
+  assert.match(trialTemplate, /Owner: current builder/);
+  assert.match(trialTemplate, /Writable paths:/);
+  assert.match(trialTemplate, /Protected assertions:/);
+  assert.match(trialTemplate, /Stop if the query interface needs to change/);
+  assert.match(trialTemplate, /scope-escalation|Stop if/i);
+  assert.doesNotMatch(ordinaryTemplate, /Owner: current builder/);
+  assert.doesNotMatch(ordinaryTemplate, /Writable paths:/);
+  assert.doesNotMatch(ordinaryTemplate, /Protected assertions:/);
+
+  assert.match(
+    skill,
+    /Apply these checks only when the plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`/,
+  );
+  assert.match(
+    skill,
+    /Ordinary Enhanced plans keep the existing required fields and must not be failed for missing owners, writable paths or protected assertions/,
+  );
+  assert.match(
+    skill,
+    /Every Tasks checkbox must name an owner \(`Owner:`\), list `Writable paths:` and name `Protected assertions:`/,
+  );
+  assert.match(
+    skill,
+    /Every task must include a scope-escalation stop such as `Stop if` or `Escalate if`/,
+  );
+  assert.match(
+    skill,
+    /A missing owner, missing writable paths, missing protected assertions, missing stop, or duplicate ID is a finding/,
+  );
+});
