@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { z } from "zod";
 import { reconcile, resumeInput } from "../workflows/resume.ts";
@@ -373,12 +374,24 @@ type CompactCheckpoint = {
   trial?: unknown;
 };
 
-function pendingSpec(): Input {
+// The checkpoint claims completion but independent observations lack both reviews.
+function conflictingSpec(): Input {
   const input = execution();
   const task = input.current!.tasks![0];
   task.checks = [{ id: "test", ...passed }];
   task.spec = pending;
   task.quality = pending;
+  return input;
+}
+
+function pendingSpec(): Input {
+  const input = conflictingSpec();
+  input.checkpoint.completed = [];
+  input.checkpoint.tasks = [{
+    id: "T1", work: "implemented", checks: [{ id: "test", ...passed }],
+    spec: pending, quality: pending,
+  }];
+  input.current!.plan!.tasks![0].checked = false;
   return input;
 }
 
@@ -509,8 +522,24 @@ function assertExpandedCheckpointProofs(expanded: Input, original: Input) {
   assert.equal("snapshot" in expandedTask.quality!, false);
 }
 
-test("expanded compact snapshot round-trips a pending specification review", () => {
+test("documented compact handoff round-trips an unchecked task awaiting both reviews", () => {
   const original = pendingSpec();
+  const skill = readFileSync(new URL("../skills/rpbw-handoff/SKILL.md", import.meta.url), "utf8");
+  const example = /```json\r?\n([\s\S]*?)\r?\n```/.exec(skill);
+  assert.ok(example, "missing compact checkpoint example");
+  const compact = JSON.parse(example[1]
+    .replaceAll("<40-hex SHA>", repo.head)
+    .replaceAll("<64-hex digest>", digest));
+  const generated = compactCheckpoint(original, { trial: { id: "M3", note: "local only" } });
+  assert.deepEqual(JSON.parse(JSON.stringify(generated)), compact);
+  const expanded = expandCompact(compact, original.current);
+  assert.deepEqual(expanded, original);
+  assert.deepEqual(run(expanded).discrepancies, []);
+  assert.deepEqual(action(expanded), { kind: "spec_review", taskId: "T1" });
+});
+
+test("compact completion claims cannot override pending reviews in current observations", () => {
+  const original = conflictingSpec();
   assert.deepEqual(action(original), { kind: "spec_review", taskId: "T1" });
   const compact = compactCheckpoint(original, { trial: { id: "M3", note: "local only" } });
   assert.equal(Object.keys(compact.snapshots).length, 1);
@@ -545,7 +574,7 @@ test("legacy resume fixtures without a compact block still reconcile", () => {
 });
 
 function assertMissingSnapshot(mutate: (compact: CompactCheckpoint) => void) {
-  const original = pendingSpec();
+  const original = conflictingSpec();
   const compact = compactCheckpoint(original);
   mutate(compact);
   const before = JSON.stringify(compact);
@@ -568,7 +597,7 @@ test("inherited snapshot keys stop as missing references", () => {
 });
 
 test("a passed compact proof without a snapshot ID stops for reconciliation", () => {
-  const original = pendingSpec();
+  const original = conflictingSpec();
   const compact = compactCheckpoint(original);
   delete compact.checkpoint.tasks![0].spec!.snapshot;
   const before = JSON.stringify(compact);
@@ -587,7 +616,7 @@ test("a passed compact proof without a snapshot ID stops for reconciliation", ()
 });
 
 test("duplicate runs stay stale after compact expansion", () => {
-  const original = pendingSpec();
+  const original = conflictingSpec();
   original.current!.tasks![0].spec = { ...specPass, run: passed.run };
   const compact = compactCheckpoint(original);
   const expanded = expandCompact(compact, original.current);
@@ -597,7 +626,7 @@ test("duplicate runs stay stale after compact expansion", () => {
 });
 
 test("a changed snapshot stays stale after compact expansion", () => {
-  const original = pendingSpec();
+  const original = conflictingSpec();
   original.current!.tasks![0].checks = [{ id: "test", ...passed, repo: { ...repo, head: "b".repeat(40) } }];
   const compact = compactCheckpoint(original);
   const expanded = expandCompact(compact, original.current);

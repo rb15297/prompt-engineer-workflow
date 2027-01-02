@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { z } from "zod";
+import { enhancedContract } from "../workflows/enhanced-contract.ts";
 import {
   buildReviewPlanSections,
   createReviewPlanInputSchema,
@@ -979,7 +980,10 @@ function inspectTrialPlanContract(plan: string): string[] {
   }
   for (const block of blocks) {
     const id = /^- \[[ xX]\] (T\d+)\b/.exec(block)?.[1] ?? "task";
-    if (!/\bOwner:\s*\S/.test(block)) findings.push(`${id} missing owner`);
+    const owners = [...block.matchAll(/\bOwner:[ \t]*([^\n.]*)/g)];
+    if (!owners.length || !owners[0][1].trim()) findings.push(`${id} missing owner`);
+    else if (owners.length > 1 || /\band\b|[,;&]/i.test(owners[0][1])) findings.push(`${id} multiple owners`);
+    else if (/\b(?:or|TBD|unknown)\b/i.test(owners[0][1])) findings.push(`${id} ambiguous owner`);
     if (!/\bWritable paths:\s*\S/.test(block)) findings.push(`${id} missing writable paths`);
     if (!/\bProtected assertions:\s*\S/.test(block)) {
       findings.push(`${id} missing protected assertions`);
@@ -1051,6 +1055,24 @@ test("marked trial plan fixtures require unique IDs, owners, writable paths, pro
   }
 });
 
+test("trial plan metadata activates review of conflicting and ambiguous owners", () => {
+  const markers = /^Profile: enhanced\nEnhanced contract trial$/m.exec(enhancedContract.phases);
+  assert.ok(markers);
+  const plan = CLEAN_TRIAL_ENHANCED_PLAN.replace("**Profile:** `enhanced`\n\nEnhanced contract trial", markers[0]);
+  assert.equal(inspectPlanStructure(plan).planFormat, "enhanced");
+  assert.equal(isMarkedTrialPlan(plan), true);
+  assert.deepEqual(inspectTrialPlanContract(plan), []);
+  for (const [assignment, expected] of [
+    ["Owner: Alice. Owner: Bob.", "T1 multiple owners"],
+    ["Owner: Alice and Bob.", "T1 multiple owners"],
+    ["Owner: Alice or Bob.", "T1 ambiguous owner"],
+    ["Owner: TBD.", "T1 ambiguous owner"],
+  ]) {
+    const changed = plan.replace("Owner: current builder.", assignment);
+    assert.deepEqual(inspectTrialPlanContract(changed), [expected]);
+  }
+});
+
 test("trial template and review-plan skill bind ownership checks to marked trial plans", () => {
   const trialTemplate = fs.readFileSync(
     path.resolve(import.meta.dirname, "..", "workflows", "enhanced-contract.ts"),
@@ -1082,6 +1104,9 @@ test("trial template and review-plan skill bind ownership checks to marked trial
   ]) {
     assert.match(trialTemplate, new RegExp(section.replace(".", "\\.")));
   }
+  assert.match(skill, /lacks either marker, report a blocking finding/);
+  assert.match(skill, /Require exactly one owner per task/);
+  assert.match(skill, /Ambiguous ownership.*second active writer.*blocks execution/);
   assert.match(trialTemplate, /Owner: current builder/);
   assert.match(trialTemplate, /Writable paths:/);
   assert.match(trialTemplate, /Protected assertions:/);

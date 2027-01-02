@@ -26,7 +26,7 @@ Call the MCP tool `rpbw` with:
 
 Include optional `target_paths` only when the request already identifies **all** affected files. Use a nonempty list of project-relative file paths, including new files. Omit it when uncertain to load all rules within the size limits. Do not research files before Gate 0 to fill this field. The loader skips only `.mdc` rules whose supported globs miss every target. Root files, always-applied rules and uncertain matches stay in scope.
 
-Ordinary `RPBW+` stays Enhanced: still call `rpbw` with `profile`: `"enhanced"` and no `contract_mode` flag. On an explicit trial request, call `listTools()`, confirm the advertised plan-build schema includes `contract_mode`, then send `contract_mode`: `true` with `profile`: `"enhanced"`. If the field is absent or rejected, explain the upgrade and let the user choose ordinary Enhanced. Never silently downgrade an active trial. Do not send the flag with Standard, Auto, or an omitted profile.
+Ordinary `RPBW+` stays Enhanced: still call `rpbw` with `profile`: `"enhanced"` and no `contract_mode` flag. On an explicit trial request, call `listTools()`, confirm the advertised plan-build schema includes `contract_mode`, then send `contract_mode`: `true` with `profile`: `"enhanced"`. If the field is absent, the call is rejected or the returned instructions lack the trial marker, explain the upgrade and let the user choose ordinary Enhanced. Never silently downgrade an active trial. Do not send the flag with Standard, Auto, or an omitted profile.
 
 For a mixed-language repository, infer the language from the affected area; when the task does not identify an area, use the repository's primary implementation language. The tool is a local prompt packager and does not call an external LLM.
 
@@ -44,12 +44,16 @@ Approval applies to the current gate only. Wait for a new message containing onl
 
 ## Evidence in the plan
 
+For a requested trial, save `Profile: enhanced` and `Enhanced contract trial` on separate lines above Goal. Verify both in the dated plan before offering Gate 2. Keep them through evidence updates and handoffs.
+
 Keep the ten plan sections in order. Use two existing sections for evidence.
 
 - **Research context** records the baseline as `Revision | Command | Outcome | Existing failure or reason deferred`.
 - **Acceptance criteria** uses `ID | Original requirement | Task | Check | Result | Evidence`. Preserve the original text alongside approved clarifications and split compound requests into one row per independently verifiable obligation. Give each row a stable ID, task and check. Mark pending results `not run` and update results and evidence after each check. Checked tasks alone do not prove completion.
 
 ## Phase 3 verification
+
+For trial tasks, confirm that the assigned builder is the sole writer for the task and its paths before each edit, including retries and resumed work. Stop before editing and escalate to the user if ownership is missing or ambiguous or a second writer is active. The parent alone updates workflow documents. Reviewers are read-only.
 
 Run the relevant build and tests after each task, followed by spec-compliance and then code-quality reviews. Check off only tasks that pass all three steps.
 

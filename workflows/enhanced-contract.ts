@@ -19,6 +19,10 @@ Once the request is sufficiently specified, proceed directly to the rewrite in e
 
 The parent performs this phase without sub-agents. Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md, creating directories as needed and using today's date and a kebab-case feature slug.
 
+Save these two lines above Goal in the dated plan and verify both before Gate 2.
+Profile: enhanced
+Enhanced contract trial
+
 The plan must contain these sections in this order:
 
 1. Goal
@@ -30,7 +34,7 @@ The plan must contain these sections in this order:
 6. Open decisions table — Gate 2 remains blocked until this table is empty or every item is resolved
 7. Scope boundary
 8. Out of scope
-9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries. Give every task a unique ID, an owner, writable paths, protected assertions and a scope-escalation stop. Put ownership in Tasks. Example:
+9. Tasks — checkbox tasks with exact paths, snippets, and tests; the final task runs every acceptance command; include Context7 notes for third-party libraries. Give each task a unique ID, exactly one owner, writable paths, protected assertions and a scope-escalation stop. Example:
    - [ ] T1 — Export matching invoices. Owner: current builder.
      Writable paths: src/export.ts, tests/export.test.ts.
      Protected assertions: two-page coverage and absence of private notes.
@@ -49,6 +53,7 @@ The plan must contain these sections in this order:
 
 - At the first authorized point before implementation edits, run deferred baseline checks and update Research context. Keep "not run" and the reason for any still blocked.
 - Dispatch a fresh sub-agent for each plan task. Pass the full task text and reference implementations inline; implementers must not read the plan file themselves.
+- Before each edit, including retries and resumed work, verify the assigned builder is the sole writer for the task and its paths. If ownership is missing or ambiguous or a second writer is active, stop before editing and escalate to the user. The parent alone updates workflow documents. Reviewers are read-only.
 - Each implementer edits only that task's writable paths, keeps its protected assertions, and stops on the recorded scope-escalation condition. If a fix needs a path, interface or assertion outside the approved task, stop and escalate instead of widening scope.
 - Mirror the research references. Do not introduce new abstractions unless the Decisions section authorizes them.
 - Follow Context7-verified snippets embedded in the plan for third-party libraries.
@@ -71,6 +76,5 @@ The plan must contain these sections in this order:
 - Phase 3 completion gate: Do not declare the work complete until all acceptance-criteria commands pass, the independent review confirms current evidence for every requirement and the PR summary is saved.
 
 ${commonGuidance}`,
-  requirements: `- Give every Tasks checkbox a unique ID, an owner, writable paths, protected assertions and a scope-escalation stop such as Stop if the query interface needs to change.
-- Require Phase 3 implementers to edit only the task writable paths, keep protected assertions, and stop when the recorded scope-escalation condition is reached.`,
+  requirements: `- Preserve both trial markers in the saved plan and the single-writer check before edits.`,
 };

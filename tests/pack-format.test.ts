@@ -10,6 +10,7 @@ import {
   buildReviewPlanPack,
   buildRewriteCodingPromptPack,
   buildStoryScopeReviewPack,
+  loadBundledSkill,
 } from "../index.ts";
 
 const fixture = path.resolve(
@@ -196,6 +197,18 @@ test("ordinary Enhanced pack stays unmarked and the contract trial keeps gates",
     }),
     /contract_mode requires profile "enhanced"/,
   );
+});
+
+test("trial setup and resume skills preserve plan markers and check the active writer", () => {
+  for (const name of ["rpbw-plus", "rpbw-handoff"]) {
+    const skill = loadBundledSkill(name);
+    assert.match(skill, /Profile: enhanced.*Enhanced contract trial/, name);
+    assert.match(skill, /sole writer for the task and its paths/, name);
+    assert.match(skill, /[Ss]top.*escalate.*second (?:active )?writer/, name);
+  }
+  const setup = loadBundledSkill("rpbw-plus");
+  assert.match(setup, /returned instructions lack the trial marker/);
+  assert.match(setup, /Verify both in the dated plan before offering Gate 2/);
 });
 
 test("plan-build gates are explicit, ordered and independent of personal skills", () => {

@@ -15,6 +15,8 @@ Save a checkpoint only when the user explicitly requests a handoff. A transfer t
 
 Record only the final profile (`standard` or `enhanced`) in the plan and requested checkpoint. Resume with that profile without reclassification. Never rerun Auto on resume. Changing profile after approval requires a fresh workflow and approvals. For older handoffs, consult the approved plan or an unambiguous explicit invocation. Ask if uncertain.
 
+For an Enhanced contract trial, record the trial selection in the human-readable checkpoint even without a plan or compact block. Keep it local to the client. Preserve both plan markers (`Profile: enhanced` and `Enhanced contract trial`). Reconcile missing markers in a saved trial plan before continuing. Before resuming edits, verify that the assigned builder is the sole writer for the task and its paths. Stop and escalate ambiguous ownership or a second active writer.
+
 For every Auto handoff before Gate 0 approval, even with a resolved profile, preserve the original `prompt`, `language`, `project_root`, any complete `target_paths` and separate clarifications for a possible reissue.
 
 If Auto is unresolved, record `profile pending`, the exact question, `no plan` and no approval. Resume by asking only the pending question and wait. A reply of `yes` or `go` leaves the profile pending.

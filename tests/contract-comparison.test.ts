@@ -92,7 +92,18 @@ function trialUserRecap(text: string) {
 
 function missingTrialRules(text: string, prompt: string) {
   const outside = textOutsideEchoedPrompt(text, prompt);
+  const instructions = instructionText(outside);
+  const [beforeExecution, execution = ""] = instructions.split("## Phase 3 — Execute");
+  const plan = beforeExecution.split("## Phase 2 — Plan")[1] ?? "";
   const missing: string[] = [];
+  if (!/Save .*above Goal in the dated plan.*verify both before Gate 2\.\nProfile: enhanced\nEnhanced contract trial\n/.test(plan)) {
+    missing.push("plan.trial-markers");
+  }
+  if (!plan.includes("exactly one owner")) missing.push("plan.owner");
+  if (!/Before each edit.*sole writer/.test(execution)) missing.push("execution.sole-writer");
+  if (!/ownership is missing or ambiguous or a second writer is active, stop before editing and escalate/.test(execution)) {
+    missing.push("execution.ownership-stop");
+  }
   if (!outside.includes("## Context7") && !outside.includes("resolve-library-id")) missing.push("context7");
   if (!outside.includes("docs/plans/YYYY-MM-DD-<feature-slug>.md")) missing.push("plan.path");
   if (!outside.includes("docs/pr/YYYY-MM-DD-<feature-slug>.md")) missing.push("pr.path");
@@ -213,6 +224,24 @@ async function captureContractTrials() {
 }
 
 const trials = await captureContractTrials();
+
+test("a pack marker alone cannot replace plan markers or ownership safeguards", () => {
+  const scenario = cases[0];
+  const record = trials.find(item => item.case === scenario.id && item.tool === "rpbw")!;
+  const text = normalizeWorkflowText(record.text, path.resolve(fixtures, scenario.fixture));
+  for (const [phrase, expected] of [
+    ["\nProfile: enhanced\n", "plan.trial-markers"],
+    ["\nEnhanced contract trial\n", "plan.trial-markers"],
+    ["exactly one owner", "plan.owner"],
+    ["sole writer", "execution.sole-writer"],
+    ["ownership is missing or ambiguous", "execution.ownership-stop"],
+    ["a second writer is active", "execution.ownership-stop"],
+  ]) {
+    const changed = text.replace(phrase, "");
+    assert.match(changed, /This pack is the Enhanced contract trial/);
+    assert.deepEqual(missingTrialRules(changed, scenario.prompt), [expected], phrase);
+  }
+});
 
 test("opt-in contract trials preserve obligations and safeguards on both aliases", () => {
   assert.equal(trials.length, cases.length * aliases.length);

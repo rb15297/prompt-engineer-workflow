@@ -2093,6 +2093,8 @@ test("review-implementation skill binds trial scope checks and keeps evidence cl
     skill,
     /Apply these checks only when the optional plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`/,
   );
+  assert.match(skill, /lacks either marker, report a blocking finding/);
+  assert.match(skill, /Flag ambiguous ownership or a second active writer/);
   assert.match(skill, /Ordinary Enhanced plans keep the existing review contract/);
   assert.match(
     skill,
