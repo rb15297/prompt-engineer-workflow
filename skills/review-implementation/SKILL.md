@@ -25,7 +25,7 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
    - `verification`: exact verification commands run, observed outputs, and exit outcomes (or an explicit statement if no checks were run).
    - `tested_revision`, `current_revision`, and `working_tree_dirty` are optional. Resolve abbreviated SHAs to full commit SHAs read-only where possible. On the client, resolve each revision independently (for example, `git rev-parse --verify --end-of-options '<rev>^{commit}'`). Never reconstruct the tested commit from a branch’s current tip. All unresolved abbreviations, symbolic labels, and ambiguous or unverifiable revisions must remain `unverified`.
    - `matched` compares the supplied commit IDs only (40 or 64 hexadecimal digits, same length, case-insensitive). Never infer a clean working tree from equal IDs. Check separately with `git status --short` and omit `working_tree_dirty` if unknown.
-   - `plan`: optional approved Standard or Enhanced plan text (including its `Acceptance criteria` table if present).
+   - `plan`: optional approved Standard or Enhanced plan text (including its `Acceptance criteria` table if present). A trial implementation review includes the marked plan.
 
    If `request`, `changes`, or `verification` is missing, ask the user for it and wait without calling `review_implementation`. Never ask the MCP server to read artifact files from disk or execute git commands.
 
@@ -50,6 +50,17 @@ Plain `RPBW Review …` still routes to Standard plan-build through `rpbw`. Neve
    - **`unverified`** — missing proof, unrun or skipped check, missing/stale/ambiguous/unverifiable tested revision, or unverified dirty working tree.
 
    Explicitly distinguish missing proof (`unverified`) from a demonstrated failure (`unmet`). Never upgrade a missing, skipped, unrun, or stale check to `met` or pass.
+
+   Apply these checks only when the optional plan includes `Profile: enhanced` and a contract-trial marker such as `Enhanced contract trial`. Ordinary Enhanced plans keep the existing review contract.
+   For a marked trial plan:
+   - Compare changed paths and tests with the approved writable paths and protected assertions.
+   - A change outside those writable paths is a scope finding.
+   - A deleted assertion, narrower fixture or skipped test is a finding. A skipped test stays `unverified` and is also a finding.
+   - Treat a deleted assertion only when deletion, weakening, or missing-assertion language applies to an assertion, check, or test. Do not treat a deletion verb next to a short domain token such as `private` or `notes` as a deleted assertion.
+   - Treat a narrower fixture only when the narrowing language applies to a fixture, test coverage, or a protected coverage assertion. Ordinary `only page 1` or `only the first page` wording outside that scope is not a finding.
+   - Allow an approved expectation update that preserves coverage. Drive that allowance from the plan’s protected assertions.
+   - Keep `met` / `unmet` / `unverified`. A missing run stays `unverified`.
+   - Catch a requirement omitted from the plan even when every recorded check is green. A restatement of a covered original-request obligation is not an omitted requirement.
 
 4. **Present standardized report and stop.** Include:
    - `## Requirement Assessment`: every distinct requirement with its ID (when present) or excerpt, classification (`met` | `unmet` | `unverified`), and concrete supporting evidence at the tested revision.

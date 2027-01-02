@@ -160,6 +160,44 @@ test("a yes or go clarification reply still requires fresh approval", () => {
   assert.match(steps, /Gates 0, 1 and 2:[^\n]*new user message containing only yes or go/i);
 });
 
+test("ordinary Enhanced pack stays unmarked and the contract trial keeps gates", () => {
+  const args = {
+    prompt: "Export CSV, preserve filters and test the row count.",
+    language: "TypeScript",
+    projectRoot: fixture,
+    profile: "enhanced" as const,
+  };
+  const ordinary = buildPlanBuildPack(args);
+  const omitted = buildPlanBuildPack({ ...args, contractMode: undefined });
+  assert.equal(omitted, ordinary);
+  assert.doesNotMatch(ordinary, /Enhanced contract trial/);
+  assert.doesNotMatch(ordinary, /Profile: enhanced/);
+
+  const trial = buildPlanBuildPack({ ...args, contractMode: true });
+  const instructions = trial.split("\n## User\n")[0];
+  assert.match(instructions, /Profile: enhanced/);
+  assert.match(instructions, /Enhanced contract trial/);
+  assert.match(instructions, /Gate 0: Reply yes or go to begin read-only research/);
+  assert.match(instructions, /Gate 1:[^\n]*yes or go[^\n]*Phase 2/);
+  assert.match(instructions, /Gate 2:[^\n]*Open Decisions[^\n]*yes or go[^\n]*Phase 3/);
+  assert.match(instructions, /clarification reply[^\n]*"yes" or "go"[^\n]*never approves a gate/i);
+  assert.match(instructions, /independent reviewer/);
+  assert.deepEqual(JSON.parse(trial.split("\n").at(-2)!), JSON.parse(ordinary.split("\n").at(-2)!));
+  assert.equal(JSON.parse(trial.split("\n").at(-2)!).version, 3);
+  assert.notEqual(trial, ordinary);
+
+  assert.throws(
+    () => buildPlanBuildPack({ ...args, profile: "standard", contractMode: true }),
+    /contract_mode requires profile "enhanced"/,
+  );
+  assert.throws(
+    () => buildPlanBuildPack({
+      prompt: args.prompt, language: args.language, projectRoot: args.projectRoot, contractMode: true,
+    }),
+    /contract_mode requires profile "enhanced"/,
+  );
+});
+
 test("plan-build gates are explicit, ordered and independent of personal skills", () => {
   const pack = buildPlanBuildPack({ prompt: "Add alerts", language: "Go", projectRoot: fixture });
   assert.match(pack, /Part A[\s\S]*Part B[\s\S]*Gate 0: Reply yes or go to begin read-only research/i);

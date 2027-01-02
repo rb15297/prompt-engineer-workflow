@@ -7,6 +7,7 @@ import { reconcile, resumeInput, resumeOutput } from "./workflows/resume.js";
 import { selectProfile } from "./workflows/profile-selection.js";
 import { standard } from "./workflows/standard.js";
 import { enhanced } from "./workflows/enhanced.js";
+import { enhancedContract } from "./workflows/enhanced-contract.js";
 import {
   buildReviewPlanSections,
   createReviewPlanInputSchema,
@@ -324,6 +325,7 @@ type PlanBuildArgs = {
   language: string;
   projectRoot: string;
   targetPaths?: string[];
+  contractMode?: boolean;
 };
 
 export function buildPlanBuildPack(args: PlanBuildArgs): string {
@@ -335,6 +337,9 @@ On an explicit choice or override before research, discard this pack. Reissue th
 Record the resolved profile in the plan and any requested checkpoint.`;
 
 function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
+  if (args.contractMode && args.profile !== "enhanced") {
+    throw new Error('contract_mode requires profile "enhanced"');
+  }
   const root = validateProjectRoot(args.projectRoot);
   const payload = { version: 3, workflow: "sub_agent_three_phase", language: args.language, hasProjectRules: false };
   const rawTask = `Here is my raw prompt:\n\n${args.prompt}`;
@@ -359,10 +364,13 @@ function buildPlanBuildParts(args: PlanBuildArgs): DelegationPackParts {
     const notice = `Inside Part A show "Auto selected ${profile}. ${selection.reason} You can switch to ${alternative} before research."`;
     gates = gateInstructions.replace("\nPart B:", `\n${notice}\nPart B:`);
   }
-  const workflow = useEnhanced ? enhanced : standard;
+  const workflow = args.contractMode ? enhancedContract : useEnhanced ? enhanced : standard;
   const rules = readProjectRules(root, useEnhanced ? targets : undefined);
   payload.hasProjectRules = rules.section.trim().length > 0;
-  const nextSteps = `${workflow.introduction}\n${gates}`;
+  const trialMark = args.contractMode
+    ? `\nProfile: enhanced. This pack is the Enhanced contract trial.`
+    : "";
+  const nextSteps = `${workflow.introduction}\n${gates}${trialMark}`;
   const system = `You are an expert prompt engineer for AI coding tasks.${args.profile === "auto" ? "\n\n" + reissueInstructions : ""}
 
 For Part A, rewrite the user's requirements into a single self-contained prompt. Adapt the following workflow to the task and keep all phases, gates and section requirements:
@@ -375,17 +383,22 @@ Also:
 - Include the Context7 and memory rules within the relevant phases.
 - End each phase with its gate. Require a separate, explicit yes or go at Gate 1 and Gate 2.
 - End Part A with a Goal section restating the original requirements. Keep Gate 0 outside the rewritten prompt.`;
-  let user = `${rawTask}
-
-Rewrite it as an optimal self-contained three-phase plan-build prompt for the calling agent. Programming language: ${args.language}.
-
-The rewritten prompt must:
+  const recap = args.contractMode
+    ? `The rewritten prompt must:
+- Preserve all original requirements, constraints, and success criteria.
+${workflow.requirements}`
+    : `The rewritten prompt must:
 - Preserve all original requirements, constraints, and success criteria.
 - Include every required Phase 2 section in order: Goal, Acceptance criteria, Research context, Architecture, Decisions, Open decisions, Scope boundary, Out of scope, Tasks, and Agent handoff.
 ${workflow.requirements}
 - Write the PR summary to docs/pr/YYYY-MM-DD-<feature-slug>.md with why-focused capability bullets, not a file enumeration.
 - Use Context7 for third-party libraries: resolve the library, batch documentation queries by library with no more than 3 calls per batch, verify snippets during Phase 2, and follow them during Phase 3.
 - Save the plan to docs/plans/YYYY-MM-DD-<feature-slug>.md and use docs/handoffs/YYYY-MM-DD-<feature-slug>.md only for user-requested resume handoffs.`;
+  let user = `${rawTask}
+
+Rewrite it as an optimal self-contained three-phase plan-build prompt for the calling agent. Programming language: ${args.language}.
+
+${recap}`;
 
   if (payload.hasProjectRules) {
     user += `\n\n## Project rules
@@ -707,6 +720,7 @@ export function createServer(): McpServer {
     project_root: string;
     profile?: RequestedProfile;
     target_paths?: string[];
+    contract_mode?: true;
   }) => {
     try {
       const parts = buildPlanBuildParts({
@@ -715,6 +729,7 @@ export function createServer(): McpServer {
         language: args.language,
         projectRoot: args.project_root,
         targetPaths: args.target_paths,
+        contractMode: args.contract_mode,
       });
       return packResult(parts);
     } catch (err) {
@@ -728,6 +743,16 @@ export function createServer(): McpServer {
     ),
     ...codingTaskSchema,
     ...projectSchema,
+    contract_mode: z.literal(true).optional().describe(
+      "Opt in to the Enhanced contract trial. Requires explicit profile \"enhanced\".",
+    ),
+  }).superRefine((value, ctx) => {
+    if (value.contract_mode === true && value.profile !== "enhanced") {
+      ctx.addIssue({
+        code: "custom",
+        message: 'contract_mode requires profile "enhanced"',
+      });
+    }
   });
   const planBuildOutputSchema = {
     version: z.literal(3),

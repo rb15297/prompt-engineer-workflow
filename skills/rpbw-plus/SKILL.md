@@ -26,6 +26,8 @@ Call the MCP tool `rpbw` with:
 
 Include optional `target_paths` only when the request already identifies **all** affected files. Use a nonempty list of project-relative file paths, including new files. Omit it when uncertain to load all rules within the size limits. Do not research files before Gate 0 to fill this field. The loader skips only `.mdc` rules whose supported globs miss every target. Root files, always-applied rules and uncertain matches stay in scope.
 
+Ordinary `RPBW+` stays Enhanced: still call `rpbw` with `profile`: `"enhanced"` and no `contract_mode` flag. On an explicit trial request, call `listTools()`, confirm the advertised plan-build schema includes `contract_mode`, then send `contract_mode`: `true` with `profile`: `"enhanced"`. If the field is absent or rejected, explain the upgrade and let the user choose ordinary Enhanced. Never silently downgrade an active trial. Do not send the flag with Standard, Auto, or an omitted profile.
+
 For a mixed-language repository, infer the language from the affected area; when the task does not identify an area, use the repository's primary implementation language. The tool is a local prompt packager and does not call an external LLM.
 
 ## Continue with gates
